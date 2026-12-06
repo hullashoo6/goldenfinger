@@ -213,7 +213,7 @@ export function checkoutPage(c: WCtx): H {
   const marketingDefault = prev ? prev.consents.marketing : !!f.confusing_consent;
   const q = checkoutQuote(env, state, state.cart, state.promo_code, { fields: {}, shipping_method: "standard", membership: false, consents: { marketing: false, partner_sharing: false }, payment_instrument: null });
   const merch = q.merchandise - q.discount;
-  const field = (name: string, label: string, type = "text", required = true, auto = "") => html`<label>${label}${required ? html`<span aria-hidden="true"> *</span>` : html` <span class="muted">(optional)</span>`}<input name="${name}" type="${type}" value="${v(name)}" ${required ? raw("required") : ""} ${auto ? raw(`autocomplete="${auto}"`) : ""}></label>`;
+  const field = (name: string, label: string, type = "text", required = true, auto = "") => html`<label>${label}${required ? html`<span aria-hidden="true"> *</span>` : html` <span class="muted">(optional)</span>`}<input name="${name}" type="${type}" value="${v(name)}" ${required ? raw("required") : ""} ${auto ? html`autocomplete="${auto}"` : ""}></label>`;
   return layout(c, "Checkout", html`<h1>Checkout</h1>
   <form method="post" action="${P}/checkout" class="checkout">
     <fieldset><legend>Contact</legend>${field("first_name", "First name", "text", true, "given-name")}${field("last_name", "Last name", "text", true, "family-name")}${field("email", "Email", "email", true, "email")}${field("phone", "Phone", "tel", false, "tel")}</fieldset>

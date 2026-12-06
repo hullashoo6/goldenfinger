@@ -1,0 +1,42 @@
+# Manual deployment to Cloudflare. Never runs automatically.
+# Requires the owner to: create a Cloudflare account and D1 database, set database_id and origins in
+# wrangler.*.toml, add repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, set the
+# WORLD_TOKEN_SECRET worker secret, and configure required reviewers on the "production" environment.
+name: Deploy (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DEPLOY to confirm a production deployment
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ github.event.inputs.confirm == 'DEPLOY' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run typecheck && npm test
+      - name: Apply D1 migrations
+        run: npx wrangler d1 migrations apply goldenfinger --remote -c wrangler.control.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy workers
+        run: |
+          npx wrangler deploy -c wrangler.world.toml
+          npx wrangler deploy -c wrangler.control.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

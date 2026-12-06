@@ -1,0 +1,23 @@
+# Control plane: marketing site, dashboard and API. Deploy only with the owner's approval.
+# Before deploying: create the D1 database, set database_id, set the origins, and set the secret:
+#   npx wrangler d1 create goldenfinger
+#   npx wrangler secret put WORLD_TOKEN_SECRET -c wrangler.control.toml   (same value for the world worker)
+name = "goldenfinger-control"
+main = "src/entry/worker-control.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "goldenfinger"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+CONTROL_ORIGIN = "https://goldenfinger-control.example.workers.dev"
+WORLD_ORIGIN = "https://goldenfinger-world.example.workers.dev"
+ENVIRONMENT = "production"
+
+# Maintenance: finalize expired runs and apply retention every 10 minutes.
+[triggers]
+crons = ["*/10 * * * *"]

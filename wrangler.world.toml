@@ -1,0 +1,18 @@
+# World plane: the simulated store, on its own origin. Shares the D1 database with the control plane.
+# It never receives dashboard cookies because it is a different origin.
+#   npx wrangler secret put WORLD_TOKEN_SECRET -c wrangler.world.toml   (same value as the control worker)
+name = "goldenfinger-world"
+main = "src/entry/worker-world.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "goldenfinger"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+CONTROL_ORIGIN = "https://goldenfinger-control.example.workers.dev"
+WORLD_ORIGIN = "https://goldenfinger-world.example.workers.dev"
+ENVIRONMENT = "production"
