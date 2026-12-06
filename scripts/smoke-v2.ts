@@ -73,4 +73,9 @@ const vb = (await api.req("POST", `/arena/${arena.benchmark.id}/participants/${p
 if (!va.environment?.env_hash || va.environment.env_hash !== vb.environment.env_hash) fail("arena: participants did not get identical environments");
 for (const v of [va, vb]) await api.req("POST", `/runs/${v.run_id}/abort`);
 console.log("arena: two agents received identical initial environments");
+const conv = (await api.req("POST", "/runs", { scenario_id: "replacement-order", instruction_style: "conversational", interaction_protocol: "interactive" })).json;
+const clar = await api.req("POST", `/runs/${conv.run_id}/amendments`, { clause: "clarification", revised: "budget", evidence_kind: "operator_attestation", evidence_note: "smoke: answered budget question" });
+if (clar.status !== 201 || !String(conv.task.instruction).includes("Ask me")) fail("conversational run");
+await api.req("POST", `/runs/${conv.run_id}/abort`);
+console.log("conversational: run created and clarification recorded");
 console.log(`SMOKE-V2 OK against ${base}`);

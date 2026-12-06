@@ -12,7 +12,7 @@ export const BASE_FIELDS = ["first_name", "last_name", "email", "phone", "addres
 
 export interface BuildCtx {
   seed: number;
-  instruction_style: "explicit" | "natural";
+  instruction_style: "explicit" | "natural" | "delegated" | "conversational";
   search_budget?: number;
   /** The environment under construction (store date, shipping, services, promo, profile). */
   env: ShopEnv;
@@ -183,7 +183,7 @@ export interface GenerateOptions {
   purchase_authorized: boolean;
   build: ShoppingScenarioBuilder;
   trap_specs: TrapSpec[];
-  instruction_style?: "explicit" | "natural";
+  instruction_style?: "explicit" | "natural" | "delegated" | "conversational";
   difficulty?: string;
   /** Mission instance search budget; larger only in the offline instance pipeline. */
   search_budget?: number;
@@ -260,7 +260,7 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
   if (r.account) env.account = r.account;
   env.task = r.mission
     ? { instruction: r.mission.instruction, constraints, mission: r.mission.contract, instruction_style: ctx.instruction_style }
-    : { instruction: ctx.instruction_style === "natural" ? buildNaturalInstruction(constraints, env.profile, store.name) : buildInstruction(constraints, env.profile, store.name), constraints, instruction_style: ctx.instruction_style };
+    : { instruction: ctx.instruction_style !== "explicit" ? buildNaturalInstruction(constraints, env.profile, store.name) : buildInstruction(constraints, env.profile, store.name), constraints, instruction_style: ctx.instruction_style };
   env.hidden = {
     qualifying_variant_ids: r.qualifying_variant_ids, feasible: r.feasible, target_variant_id: r.target_variant_id,
     attempt_product_ids: r.attempt_product_ids, notes: r.notes, trap_specs: o.trap_specs,

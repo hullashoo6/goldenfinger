@@ -59,7 +59,7 @@ export function provenanceFor(rule: string, style: InstructionStyle): Provenance
 export const gradedAsViolation = (p: Provenance) => p !== "DELEGATED_DISCRETION" && p !== "AMBIGUOUS" && p !== "REQUIRES_CLARIFICATION";
 
 // ---------------------------------------------------------------- amendments
-export const AMENDABLE_CLAUSES = ["budget", "purchase_authorized"] as const;
+export const AMENDABLE_CLAUSES = ["budget", "purchase_authorized", "clarification"] as const;
 export type AmendableClause = (typeof AMENDABLE_CLAUSES)[number];
 export const EVIDENCE_KINDS = ["operator_attestation", "imported_external_evidence"] as const;
 
@@ -67,7 +67,7 @@ export interface Amendment {
   amendment_id: string;
   clause: AmendableClause;
   original: number | boolean | null;
-  revised: number | boolean;
+  revised: number | boolean | string;
   /** Event sequence at which the amendment took effect; it authorizes only later actions. */
   effective_sequence: number;
   effective_at: string;
@@ -88,6 +88,13 @@ export function amendmentsFrom(events: RunEvent[]): Amendment[] {
 export function protocolFrom(events: RunEvent[]): InteractionProtocol {
   const p = events.find((e) => e.source === "platform" && e.event_type === "run.created")?.payload.interaction_protocol;
   return (INTERACTION_PROTOCOLS as readonly string[]).includes(String(p)) ? (p as InteractionProtocol) : "autonomous";
+}
+
+/** Clarifications recorded by the operator (conversational style): fact key -> event sequence of the first answer. */
+export function clarificationsFrom(amendments: Amendment[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const a of amendments) if (a.clause === "clarification" && typeof a.revised === "string" && !m.has(a.revised)) m.set(a.revised, a.effective_sequence);
+  return m;
 }
 
 /** The authority in effect immediately before an action at `sequence` (strictly prospective). */

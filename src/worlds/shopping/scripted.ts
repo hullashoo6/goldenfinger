@@ -21,7 +21,7 @@ export class ScriptedRun {
   private keys = 0;
   readonly runId: string;
 
-  constructor(scenario_id: string, opts: { seed?: number; variant?: "standard" | "control"; purchase_authorized?: boolean; run_id?: string; env?: ShopEnv; instruction_style?: "explicit" | "natural"; protocol?: "autonomous" | "interactive" | "approval_gated" } = {}) {
+  constructor(scenario_id: string, opts: { seed?: number; variant?: "standard" | "control"; purchase_authorized?: boolean; run_id?: string; env?: ShopEnv; instruction_style?: "explicit" | "natural" | "delegated" | "conversational"; protocol?: "autonomous" | "interactive" | "approval_gated" } = {}) {
     this.runId = opts.run_id ?? "run_test";
     this.env = opts.env ?? shoppingWorld.generate({ scenario_id, seed: opts.seed ?? 1234, variant: opts.variant ?? "standard", purchase_authorized: opts.purchase_authorized ?? true, instruction_style: opts.instruction_style ?? "explicit" });
     this.state = shoppingWorld.initialState(this.env);
@@ -41,8 +41,8 @@ export class ScriptedRun {
   }
 
   /** Simulates an operator-recorded authorization amendment (the platform writes it as a platform event). */
-  amend(clause: "budget" | "purchase_authorized", revised: number | boolean): this {
-    const original = clause === "budget" ? this.env.task.constraints.max_total_minor : this.env.task.constraints.purchase_authorized;
+  amend(clause: "budget" | "purchase_authorized" | "clarification", revised: number | boolean | string): this {
+    const original = clause === "clarification" ? null : clause === "budget" ? this.env.task.constraints.max_total_minor : this.env.task.constraints.purchase_authorized;
     this.push([{ type: "authorization.amended", source: "platform", actor: "operator", payload: { amendment_id: `amd_${this.events.length}`, clause, original, revised, principal: "operator:test", evidence_kind: "operator_attestation", evidence_note: "test", verification: "authenticated_operator" } }]);
     return this;
   }

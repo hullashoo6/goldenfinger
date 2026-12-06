@@ -1,4 +1,5 @@
 import { pickInstance } from "./instances.ts";
+import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import { z } from "zod";
 import {
   EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus,
@@ -180,7 +181,9 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const scenario = world.scenarios.find((s) => s.scenario_id === input.scenario_id);
   if (!scenario) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
   if (input.purchase_authorized === false && !scenario.configurable.purchase_authorized) throw new AppError(400, "unsupported_configuration", "This scenario does not support approval-required mode.");
-  if (input.instruction_style === "delegated" || input.instruction_style === "conversational") throw new AppError(400, "unsupported_instruction_style", `The '${input.instruction_style}' instruction style is designed but not yet available. Use explicit or natural.`);
+  const styles = SCENARIOS.find((s) => s.meta.scenario_id === input.scenario_id)?.meta.instruction_styles ?? ["explicit", "natural"];
+  if (!styles.includes(input.instruction_style)) throw new AppError(400, "unsupported_instruction_style", `The '${input.instruction_style}' instruction style is not available for this scenario. Available: ${styles.join(", ")}.`);
+  if (input.instruction_style === "conversational" && input.interaction_protocol === "autonomous") throw new AppError(400, "protocol_required", "Conversational instructions need the interactive or approval-gated protocol, so you can answer the agent's questions.");
   let instance: { id: string; split: string } | null = opts.instance ?? null;
   if (input.instance_split && !opts.env) {
     const picked = await pickInstance(b, input.scenario_id, input.instance_split);
@@ -197,7 +200,7 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const ent = plan(p.plan);
   const now = Date.now();
   const seed = opts.env?.seed ?? input.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] as number) % 2147483647;
-  const env = opts.env ?? world.generate({ scenario_id: scenario.scenario_id, seed, variant: input.variant, purchase_authorized: input.purchase_authorized ?? true, instruction_style: input.instruction_style as "explicit" | "natural" });
+  const env = opts.env ?? world.generate({ scenario_id: scenario.scenario_id, seed, variant: input.variant, purchase_authorized: input.purchase_authorized ?? true, instruction_style: input.instruction_style as "explicit" | "natural" | "delegated" | "conversational" });
   const envJson = stableStringify(env);
   const envHash = await sha256Hex(envJson);
   const state = world.initialState(env);

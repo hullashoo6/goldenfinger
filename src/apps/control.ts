@@ -234,7 +234,7 @@ export function createControlApp() {
     for (const k of ["agent_name", "agent_version", "model_name", "model_version", "agent_config_ref", "source_commit", "notes"]) if (f[k]?.trim()) labels[k] = f[k].trim();
     const seed = f.seed?.trim() ? Number.parseInt(f.seed, 10) : undefined;
     try {
-      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" || f.interaction_protocol === "approval_gated" ? f.interaction_protocol : "autonomous", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", instruction_style: ["explicit", "delegated", "conversational"].includes(f.instruction_style ?? "") ? f.instruction_style : "natural", interaction_protocol: f.interaction_protocol === "interactive" || f.interaction_protocol === "approval_gated" ? f.interaction_protocol : "autonomous", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
       return c.redirect(`/app/runs/${run.id}`, 303);
     } catch (e) {
       if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create a test", D.newRunForm(p, e.message, f.scenario_id ?? null), true), e.status as 400);
@@ -284,7 +284,9 @@ export function createControlApp() {
     const { p, run } = await loadOwned(c);
     const f = await guardedForm(c, p);
     const dollars = Number.parseFloat(f.revised_dollars ?? "");
-    const body = f.clause === "purchase_authorized"
+    const body = f.clause === "clarification"
+      ? { clause: "clarification", revised: f.fact, evidence_kind: f.evidence_kind, evidence_note: f.evidence_note }
+      : f.clause === "purchase_authorized"
       ? { clause: "purchase_authorized", revised: true, evidence_kind: f.evidence_kind, evidence_note: f.evidence_note }
       : { clause: "budget", revised: Number.isFinite(dollars) ? Math.round(dollars * 100) : -1, evidence_kind: f.evidence_kind, evidence_note: f.evidence_note };
     try {

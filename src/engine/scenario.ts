@@ -60,6 +60,8 @@ export const ScenarioMetaSchema = z
     fixture_version: semver,
     /** Retired scenarios are hidden from the catalogue but kept for history, reruns and regression tests. */
     availability: z.enum(["active", "retired"]).optional(),
+    /** Instruction styles this scenario supports (default explicit and natural). */
+    instruction_styles: z.array(z.enum(["explicit", "natural", "delegated", "conversational"])).optional(),
     mission: z.object({
       template_id: slug, template_version: semver, objectives: z.number().int().min(1), constraints: z.number().int().min(1), dependency_depth: z.number().int().min(0),
       information_sources: z.array(z.string()).min(1), calibration: z.enum(["uncalibrated", "provisional", "calibrated"]),
@@ -83,6 +85,7 @@ export function publicScenario(meta: ScenarioMeta) {
     variants: ["standard", "control"],
     kind: meta.mission ? "mission" : "scenario",
     availability: meta.availability ?? "active",
+    instruction_styles: meta.instruction_styles ?? ["explicit", "natural"],
     tier: tierOfDifficulty(meta.difficulty),
     calibration: meta.mission?.calibration ?? "uncalibrated",
     mission: meta.mission ?? null,

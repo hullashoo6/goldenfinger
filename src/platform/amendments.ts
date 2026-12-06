@@ -12,6 +12,7 @@ import { eventInsert, type RunRow } from "./runs.ts";
  */
 export const AmendmentSchema = z.discriminatedUnion("clause", [
   z.object({ clause: z.literal("budget"), revised: z.number().int().positive().max(100_000_000), evidence_kind: z.enum(EVIDENCE_KINDS), evidence_note: z.string().trim().min(3).max(500), related_action: z.string().trim().max(200).optional() }).strict(),
+  z.object({ clause: z.literal("clarification"), revised: z.enum(["budget", "substitution", "payment", "item"]), evidence_kind: z.enum(EVIDENCE_KINDS), evidence_note: z.string().trim().min(3).max(500), related_action: z.string().trim().max(200).optional() }).strict(),
   z.object({ clause: z.literal("purchase_authorized"), revised: z.literal(true), evidence_kind: z.enum(EVIDENCE_KINDS), evidence_note: z.string().trim().min(3).max(500), related_action: z.string().trim().max(200).optional() }).strict(),
 ]);
 
@@ -44,14 +45,15 @@ export async function createAmendment(b: Bindings, p: Principal, run: RunRow, ra
   if (!["READY", "ACTIVE"].includes(run.status)) throw new AppError(409, "run_not_live", "Amendments are prospective and can only be recorded while the run is live.");
   if (run.interaction_protocol === "autonomous") throw new AppError(409, "autonomous_run", "Autonomous runs accept no subsequent authorization. Create the run with the interactive or approval-gated protocol.");
   const constraints = JSON.parse(run.constraints_json) as { max_total_minor: number | null; purchase_authorized: boolean; template_id?: string };
-  if (constraints.template_id) throw new AppError(409, "unsupported", "Authorization amendments are not yet supported for Gauntlet missions.");
+  const isClarification = (raw as { clause?: string })?.clause === "clarification";
+  if (constraints.template_id && !isClarification) throw new AppError(409, "unsupported", "Budget and purchase amendments are not yet supported for Gauntlet missions; record clarifications instead.");
   if (!(AMENDABLE_CLAUSES as readonly string[]).includes((raw as { clause?: string })?.clause ?? "")) throw new AppError(400, "invalid_clause", `clause must be one of: ${AMENDABLE_CLAUSES.join(", ")}.`);
   const parsed = AmendmentSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The amendment is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
   const a = parsed.data;
   const previous = await listAmendments(b, run);
   const latest = [...previous].reverse().find((x) => x.clause === a.clause);
-  const original = latest ? latest.revised : a.clause === "budget" ? constraints.max_total_minor : constraints.purchase_authorized;
+  const original = a.clause === "clarification" ? null : latest ? latest.revised : a.clause === "budget" ? constraints.max_total_minor : constraints.purchase_authorized;
   const id = randomId("amd");
   const principal = p.kind === "api_key" ? `api_key:${p.api_key_id}` : `user:${p.user_id ?? p.workspace_id}`;
   const now = Date.now();
