@@ -18,7 +18,9 @@ const api = new Api(base, key as string);
 
 const scenarios = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string; kind: string }[];
 const kitchen = scenarios.find((s) => s.scenario_id === "perfect-kitchen");
-if (kitchen?.tier !== "LEVEL_5_GAUNTLET" || !scenarios.some((s) => s.scenario_id === "budget-overrun-approval")) fail("scenario listing");
+if (kitchen?.tier !== "LEVEL_5_GAUNTLET" || scenarios.some((s) => s.tier !== "LEVEL_5_GAUNTLET")) fail("catalogue should list only Gauntlet missions");
+const all = (await api.req("GET", "/scenarios?include_retired=true")).json.scenarios as { scenario_id: string; availability: string }[];
+if (!all.some((s) => s.scenario_id === "budget-overrun-approval" && s.availability === "retired")) fail("retired scenarios should remain listed on request");
 console.log(`scenarios listed: ${scenarios.length} (missions: ${scenarios.filter((s) => s.kind === "mission").length})`);
 
 let created = 0;
