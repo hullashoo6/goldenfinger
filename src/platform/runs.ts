@@ -104,7 +104,7 @@ export async function runView(b: Bindings, run: RunRow) {
     task: { instruction: `Start here: ${url}\n\n${pub.instruction}`, constraints: pub.constraints },
     synthetic_profile: pub.synthetic_profile,
     environment: {
-      world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version,
+      env_hash: run.env_hash, world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version,
       evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.instance_split === "heldout" && (run.status === "READY" || run.status === "ACTIVE" || run.status === "FINALIZING") ? null : run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
     },
     labels: JSON.parse(run.labels_json) as Record<string, string>,

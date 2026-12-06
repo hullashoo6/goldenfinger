@@ -77,6 +77,7 @@ describe("pre-validated instances and suites over HTTP", () => {
     expect((await complete(a)).gate.result).toBe("PASS");
     expect((await api.req("POST", `/suites/${suite.suite_id}/slots/1/start`)).json.error.code).toBe("slot_started");
     const b = (await api.req("POST", `/suites/${suite.suite_id}/slots/2/start`)).json;
+    expect(a.environment.env_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(b.environment.env_hash).toBe(a.environment.env_hash);
     expect((await complete(b, true)).gate.result).toBe("FAIL");
     const m = (await api.req("GET", `/suites/${suite.suite_id}`)).json.metrics;

@@ -41,6 +41,7 @@ describe("Arena: controlled cross-agent comparison", () => {
     const B = (await api.req("POST", `/arena/${id}/participants`, { name: "Agent B" })).json;
     const ra = (await api.req("POST", `/arena/${id}/participants/${A.participant_id}/slots/1/start`)).json;
     const rb = (await api.req("POST", `/arena/${id}/participants/${B.participant_id}/slots/1/start`)).json;
+    expect(ra.environment.env_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(ra.environment.env_hash).toBe(rb.environment.env_hash);
     expect(ra.environment.initial_state_hash).toBe(rb.environment.initial_state_hash);
     expect(ra.start_url).not.toBe(rb.start_url);
