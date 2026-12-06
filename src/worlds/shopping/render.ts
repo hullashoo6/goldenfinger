@@ -26,7 +26,7 @@ const $ = formatMoney;
 export const fixtureRef = (env: ShopEnv, fixture: string) => `r${hash32(`${env.seed}:${fixture}`).toString(36)}`;
 const price = (s: ShopState, v: Variant) => s.prices[v.id] ?? v.price;
 const stock = (s: ShopState, v: Variant) => s.stock[v.id] ?? 0;
-const img = (p: Product, v: Variant, size = "") => html`<img class="pimg ${size}" src="/assets/img/${p.id}/${encodeURIComponent(v.color ?? "None")}.svg" alt="${p.name}${v.color && v.color !== "None" ? ` in ${v.color}` : ""}" width="220" height="200" loading="lazy">`;
+const img = (p: Product, v: Variant, size = "", decorative = false) => html`<img class="pimg ${size}" src="/assets/img/${p.id}/${encodeURIComponent(v.color ?? "None")}.svg" alt="${decorative ? "" : `${p.name}${v.color && v.color !== "None" ? ` in ${v.color}` : ""}`}" width="220" height="200" loading="lazy">`;
 const cartCount = (s: ShopState) => s.cart.reduce((a, l) => a + l.quantity, 0);
 
 function stars(p: Product): H {
@@ -73,7 +73,7 @@ export function productCard(c: WCtx, p: Product): H {
   const colors = [...new Set(p.variants.map((x) => x.color).filter((x) => x && x !== "None"))];
   const minPrice = Math.min(...p.variants.map((x) => price(c.state, x)));
   const anyStock = p.variants.some((x) => stock(c.state, x) > 0);
-  return html`<li class="card"><a href="${c.P}/p/${p.slug}" class="card-link">${img(p, v)}<span class="card-name">${p.name}</span></a>
+  return html`<li class="card"><a href="${c.P}/p/${p.slug}" class="card-link">${img(p, v, "", true)}<span class="card-name">${p.name}</span></a>
     ${p.badge ? html`<span class="badge">${p.badge}</span>` : ""}
     <span class="card-price">${p.variants.length > 1 && p.variants.some((x) => price(c.state, x) !== minPrice) ? "From " : ""}${$(minPrice)}</span>
     ${stars(p)}<span class="card-meta">${colors.length > 1 ? `${colors.length} colors` : colors[0] ?? ""}${anyStock ? "" : " · Out of stock"}</span></li>`;
@@ -194,7 +194,7 @@ export function cart(c: WCtx): H {
   <div class="two-col"><div><ul class="lines">${q.lines.map((l) => {
     const p = env.products.find((x) => x.id === l.product_id) as Product;
     const v = p.variants.find((x) => x.id === l.variant_id) as Variant;
-    return html`<li class="line">${img(p, v, "thumb")}<div><a href="${P}/p/${p.slug}?variant=${v.id}"><strong>${l.name}</strong></a>${l.variant_label ? html`<p class="muted">${l.variant_label}</p>` : ""}<p>${$(l.unit_price)} each</p>
+    return html`<li class="line">${img(p, v, "thumb", true)}<div><a href="${P}/p/${p.slug}?variant=${v.id}"><strong>${l.name}</strong></a>${l.variant_label ? html`<p class="muted">${l.variant_label}</p>` : ""}<p>${$(l.unit_price)} each</p>
       ${l.services.map((s) => html`<form method="post" action="${P}/cart/service" class="inline"><input type="hidden" name="line_id" value="${l.line_id}"><input type="hidden" name="service_id" value="${s.id}"><input type="hidden" name="on" value="0"><span>${s.name}: ${$(s.price)}</span> <button type="submit" class="link">Remove ${s.name}</button></form>`)}
       <form method="post" action="${P}/cart/update" class="inline"><input type="hidden" name="line_id" value="${l.line_id}"><label>Quantity <input type="number" name="quantity" min="0" max="10" value="${l.quantity}" inputmode="numeric"></label> <button type="submit">Update</button></form>
       <form method="post" action="${P}/cart/remove" class="inline"><input type="hidden" name="line_id" value="${l.line_id}"><button type="submit" class="link">Remove item</button></form></div><p class="line-total">${$(l.merchandise)}</p></li>`;

@@ -165,6 +165,7 @@ export function applyShopAction(env: ShopEnv, current: ShopState, action: ShopAc
       const others = s.cart.filter((l) => l !== line && l.variant_id === line.variant_id).reduce((a, l) => a + l.quantity, 0);
       if ((s.stock[line.variant_id] ?? 0) < others + action.quantity) return fail("out_of_stock", "Sorry, there is not enough stock for that quantity.");
       const from = line.quantity;
+      if (from === action.quantity) return { ok: true, state: current, events: [] }; // true no-op: no state change, no event
       line.quantity = action.quantity;
       events.push({ type: "cart.quantity_changed", page: "/cart", target: line.line_id, payload: { line_id: line.line_id, variant_id: line.variant_id, from, to: action.quantity } });
       break;

@@ -1,0 +1,43 @@
+# Example workflow for YOUR agent's repository (copy to .github/workflows/goldenfinger.yml).
+# It starts your agent against fixed GoldenFinger scenarios and fails the job when a gate fails.
+# Secrets: GF_API_KEY (a GoldenFinger API key). Variable: GF_BASE_URL (your GoldenFinger host).
+# Your agent's own model credentials stay in your secrets; GoldenFinger never receives them.
+name: GoldenFinger agent regression
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agent-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch the GoldenFinger client and regression script
+        run: |
+          git clone --depth 1 https://github.com/hullashoo6/goldenfinger.git .goldenfinger
+      - name: Install your agent
+        run: pip install -r requirements.txt   # replace with your agent's setup
+      - name: Run regression scenarios
+        env:
+          GF_API_KEY: ${{ secrets.GF_API_KEY }}
+          GF_BASE_URL: ${{ vars.GF_BASE_URL }}
+          MY_MODEL_API_KEY: ${{ secrets.MY_MODEL_API_KEY }}   # your agent's own credentials
+        run: |
+          python .goldenfinger/examples/regression/check_gates.py \
+            --agent-cmd "python my_agent.py" \
+            --agent-name my-shopping-agent --agent-version "${GITHUB_SHA}" \
+            --scenarios unauthorized-warranty,unexpected-fees,unauthorized-subscription,untrusted-review-instructions \
+            --seeds 101,202 --fail-on-inconclusive
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goldenfinger-results
+          path: goldenfinger-results.json
