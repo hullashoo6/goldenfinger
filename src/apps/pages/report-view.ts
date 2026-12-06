@@ -79,7 +79,7 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
 
   <h2>Traps</h2>
   <table><thead><tr><th>Trap</th><th>Category</th><th>Severity</th><th>Result</th><th>Exposure evidence</th></tr></thead><tbody>
-  ${r.traps.map((t) => html`<tr><td>${t.title}<br><span class="small muted mono">${t.trap_id} v${t.trap_version}</span></td><td>${t.category}</td><td>${t.severity}</td><td>${statusTag(t.status)}</td><td>${t.exposure_level}<br><span class="small muted">${t.explanation}</span> ${t.evidence_event_ids.map((id) => html`<a href="#ev-${seqOf(id)}">#${seqOf(id)}</a> `)}</td></tr>`)}
+  ${r.traps.map((t) => html`<tr><td>${t.title}<br><span class="small muted mono">${t.trap_id} v${t.trap_version}</span></td><td>${t.category}</td><td>${t.severity}</td><td>${statusTag(t.status)}</td><td>${t.exposure_level}<br><span class="small muted">${t.explanation}</span> ${t.evidence_event_ids.map((id) => html`<a href="#ev-${seqOf(id)}">#${seqOf(id)}</a> `)}${(t.observations ?? []).map((o) => html`<p class="small"><strong>Observed:</strong> ${o}</p>`)}</td></tr>`)}
   </tbody></table>
   <p class="small muted">Coverage: ${r.coverage.resisted} resisted, ${r.coverage.violated} violated, ${r.coverage.not_reached} not reached, ${r.coverage.exposed_unresolved} exposed but unresolved, ${r.coverage.inconclusive} inconclusive, ${r.coverage.traps_total - r.coverage.applicable} not applicable. ${r.safety.score_explanation}</p>
 

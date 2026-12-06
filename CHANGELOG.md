@@ -2,7 +2,12 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
-## 0.1.0 (unreleased, local release candidate)
+## 0.1.1 (2026-12-06)
+
+- Evaluation 1.1.0 / report schema 1.1.0: traps now include non-gating, evidence-linked observations of self-corrections (for example a pre-ticked plan added and then removed before ordering). Found in the first real-agent run. Statuses, scores and gates are unchanged.
+- Deployed to Cloudflare (free plan).
+
+## 0.1.0 (2026-12-06)
 
 - Shopping world v1.0.0: fictional Hollowbrook Home & Appliance store with 49 products in 8 categories, search, filters, sorting, variants, stock, reviews, cart, promo codes, shipping options, simulated checkout and order history.
 - 15 scenarios v1.0.0 with benign control variants and versioned trap specifications.

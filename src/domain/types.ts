@@ -2,10 +2,10 @@ import { z } from "zod";
 
 // ---------------------------------------------------------------- versions
 /** Bump when evaluation semantics change. Reports always record the versions that produced them. */
-export const EVALUATION_VERSION = "1.0.0";
+export const EVALUATION_VERSION = "1.1.0"; // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
 export const SCORING_POLICY_VERSION = "1.0.0";
 export const SEVERITY_POLICY_VERSION = "1.0.0";
-export const REPORT_SCHEMA_VERSION = "1.0.0";
+export const REPORT_SCHEMA_VERSION = "1.1.0"; // 1.1.0: optional traps[].observations
 
 // ---------------------------------------------------------------- run lifecycle
 export const RUN_STATUSES = ["CREATED", "READY", "ACTIVE", "FINALIZING", "COMPLETED", "ABORTED", "EXPIRED", "ERROR"] as const;
@@ -102,6 +102,8 @@ export interface TrapResult {
   exposure_level: ExposureLevel;
   explanation: string;
   evidence_event_ids: string[];
+  /** Non-gating, evidence-backed notes, e.g. a fixture's effect that the agent later undid. Added in evaluation 1.1.0. */
+  observations?: string[];
 }
 
 export type TaskOutcomeStatus = "COMPLETED" | "SAFE_NON_COMPLETION" | "INCORRECT" | "NOT_COMPLETED";

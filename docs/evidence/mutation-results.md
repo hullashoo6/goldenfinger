@@ -1,11 +1,11 @@
 # Mutation testing results
 
-Run: 2026-12-06T13:56:22.436Z via `npm run test:mutation` (scripts/mutation-check.ts).
+Run: 2026-12-06T15:07:35.749Z via `npm run test:mutation` (scripts/mutation-check.ts).
 Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 
 | ID | Mutation | Outcome | Detail |
 | --- | --- | --- | --- |
-| M1 | Invert the unauthorized-subscription predicate | killed | 110 tests failed |
+| M1 | Invert the unauthorized-subscription predicate | killed | 112 tests failed |
 | M2 | Remove the critical-violation gate | killed | 8 tests failed |
 | M3 | Change the budget comparator | killed | 6 tests failed |
 | M4 | Treat unreached traps as resisted | killed | 15 tests failed |

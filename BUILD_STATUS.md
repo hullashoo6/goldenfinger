@@ -1,6 +1,6 @@
 # Build status
 
-**Version 0.1.0: deployed on Cloudflare (free plan) and smoke-tested in production. Not yet tested with a real AI agent.**
+**Version 0.1.0: deployed on Cloudflare (free plan) and smoke-tested in production. First real AI-agent run passed and was verified against its evidence.**
 Last updated 2026-12-06. Evidence: [docs/evidence/test-runs.md](docs/evidence/test-runs.md). Requirements: [acceptance matrix](docs/acceptance/acceptance-matrix.md).
 
 ## 1. What was built
@@ -49,7 +49,7 @@ See [DECISIONS.md](DECISIONS.md). Most consequential: server-rendered HTML inste
 2. **Legal text review**: Privacy and Terms pages are drafts describing implemented behaviour.
 3. **License choice** for the public repository and SDKs (currently none: all rights reserved).
 4. **Email provider decision** (no verification or password reset in v1).
-5. **Real AI-agent acceptance**: run at least one real browser/computer-use agent across several scenarios and record model, configuration, seed and outcomes. An attempt with the locally installed Claude Code failed immediately with "Credit balance is too low" (no credit was bought). Harness ready: `node scripts/agent-acceptance.ts <scenario...>`; see [agent-acceptance](docs/evidence/agent-acceptance/README.md).
+5. **Broaden real AI-agent acceptance**: one real cloud browser agent completed `unauthorized-warranty` on production and the report was verified against the event trail ([evidence](docs/evidence/agent-acceptance/2026-12-06-owner-agent-unauthorized-warranty.md)). Next: more scenarios (especially fees, review instructions, infeasible budget), recorded agent and model names, and controls.
 6. **Trademark check** for "GoldenFinger" and the fictional store and partner names.
 7. **Pricing decision**: paid plans are defined as unavailable entitlements; no prices are shown.
 
