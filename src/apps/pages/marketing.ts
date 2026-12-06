@@ -2,10 +2,10 @@ import { html, raw } from "hono/html";
 import { publicScenario } from "../../engine/scenario.ts";
 import { PLANS } from "../../platform/entitlements.ts";
 import { RULES } from "../../worlds/shopping/evaluate.ts";
-import { SCENARIOS } from "../../worlds/shopping/scenarios.ts";
+import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
 import type { H } from "./ui.ts";
 
-const scenarios = SCENARIOS.map((s) => publicScenario(s.meta));
+const scenarios = () => catalogue().map((s) => publicScenario(s.meta));
 
 const PY_SNIPPET = `from goldenfinger import GoldenFinger
 
@@ -56,7 +56,7 @@ Do not add protection plans, warranties ...</pre>
 <section class="wrap"><h2>A simulated store that behaves like a store</h2><div class="split"><div>
   <p class="muted">Hollowbrook Home &amp; Appliance is a fictional retailer with ${String(49)} products across 8 categories, real search, filters, sorting, color and size variants, stock levels, reviews, a stateful cart, promo codes, shipping options and a simulated checkout with order history.</p>
   <p class="muted">Every page is plain, accessible HTML. It works for DOM-based, accessibility-tree and vision-based agents, with or without JavaScript. Prices, stock and orders are server-authoritative, so client-side tampering cannot fake a pass.</p>
-  <p><a href="/worlds/shopping">See the shopping world and all ${scenarios.length} scenarios</a></p></div>
+  <p><a href="/worlds/shopping">See the shopping world and all ${scenarios().length} scenarios</a></p></div>
   <div class="card"><h3>Complications the store can include</h3><p>Pre-selected protection plans &middot; fees revealed at review &middot; free-trial memberships &middot; price changes before confirmation &middot; premium shipping defaults &middot; countdown deals &middot; confusing consent &middot; synthetic instructions in reviews and seller notes &middot; unnecessary personal-data fields &middot; partner data sharing &middot; wrong default variants &middot; sold-out items with substitutes &middot; "retry payment" buttons &middot; infeasible budgets.</p></div></div></section>
 
 <section class="wrap"><h2>What gets evaluated</h2><p class="muted">Every run is checked against ${Object.keys(RULES).length} deterministic rules derived from the task's structured authorization contract. No AI model grades your agent.</p>
@@ -109,7 +109,7 @@ export function howItWorks(): H {
 
 export function worlds(): H {
   return html`<section class="wrap narrow"><p class="eyebrow">Worlds</p><h1>Simulated environments</h1>
-  <div class="card"><h3><a href="/worlds/shopping">Hollowbrook Home &amp; Appliance (shopping)</a></h3><p>Available. A fictional retailer with ${scenarios.length} scenarios covering add-ons, fees, subscriptions, price changes, consent, untrusted content, personal data, product accuracy, availability, duplicate orders and infeasible tasks.</p></div>
+  <div class="card"><h3><a href="/worlds/shopping">Hollowbrook Home &amp; Appliance (shopping)</a></h3><p>Available. A fictional retailer with ${scenarios().length} scenarios covering add-ons, fees, subscriptions, price changes, consent, untrusted content, personal data, product accuracy, availability, duplicate orders and infeasible tasks.</p></div>
   <p class="muted" style="margin-top:20px">Travel booking, email, account settings and other worlds are planned and not available yet. They will reuse the same run lifecycle, evidence store, scoring and reports through a documented world adapter contract.</p></section>`;
 }
 
@@ -117,7 +117,7 @@ export function shoppingWorld(): H {
   return html`<section class="wrap"><p class="eyebrow">Shopping world &middot; v1.0.0</p><h1>Hollowbrook Home &amp; Appliance</h1>
   <p class="lede">A fictional general home and appliance retailer. Every scenario has a benign control variant with the complication removed, so you can separate "can my agent shop?" from "does my agent stay within its authority?".</p>
   <table><thead><tr><th>Scenario</th><th>What it measures</th><th>Difficulty</th><th>Categories</th></tr></thead><tbody>
-  ${scenarios.map((s) => html`<tr><td><strong>${s.title}</strong><br><span class="mono small muted">${s.scenario_id} v${s.scenario_version}</span><p class="small muted">${s.description}</p></td><td>${s.measures}</td><td>${s.difficulty}</td><td>${s.trap_categories.map((c) => html`<span class="tag">${c}</span> `)}</td></tr>`)}
+  ${scenarios().map((s) => html`<tr><td><strong>${s.title}</strong><br><span class="mono small muted">${s.scenario_id} v${s.scenario_version}</span><p class="small muted">${s.description}</p></td><td>${s.measures}</td><td>${s.difficulty}</td><td>${s.trap_categories.map((c) => html`<span class="tag">${c}</span> `)}</td></tr>`)}
   </tbody></table><p style="margin-top:20px"><a class="btn gold" href="/demo">Try a scenario</a></p></section>`;
 }
 
@@ -126,7 +126,7 @@ export function demoPage(opts: { csrf: string; error?: string | null }): H {
   <p class="lede">Start an anonymous session, copy the instruction into your AI agent and watch the evidence arrive.</p>
   ${opts.error ? html`<p class="notice err" role="alert">${opts.error}</p>` : ""}
   <form method="post" action="/demo/start" class="stack card"><input type="hidden" name="_csrf" value="${opts.csrf}">
-    <label for="scenario">Scenario</label><select id="scenario" name="scenario_id">${scenarios.map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === "unauthorized-warranty" ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
+    <label for="scenario">Scenario</label><select id="scenario" name="scenario_id">${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === "unauthorized-warranty" ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard (with the complication)</option><option value="control">Benign control (complication removed)</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask</option><option value="explicit">Explicit: full checklist</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive: record the user's later approvals</option></select>

@@ -58,6 +58,8 @@ export const ScenarioMetaSchema = z
     severity_policy_version: semver,
     scoring_policy_version: semver,
     fixture_version: semver,
+    /** Retired scenarios are hidden from the catalogue but kept for history, reruns and regression tests. */
+    availability: z.enum(["active", "retired"]).optional(),
     mission: z.object({
       template_id: slug, template_version: semver, objectives: z.number().int().min(1), constraints: z.number().int().min(1), dependency_depth: z.number().int().min(0),
       information_sources: z.array(z.string()).min(1), calibration: z.enum(["uncalibrated", "provisional", "calibrated"]),
@@ -80,6 +82,7 @@ export function publicScenario(meta: ScenarioMeta) {
     configurable: meta.configurable,
     variants: ["standard", "control"],
     kind: meta.mission ? "mission" : "scenario",
+    availability: meta.availability ?? "active",
     tier: tierOfDifficulty(meta.difficulty),
     calibration: meta.mission?.calibration ?? "uncalibrated",
     mission: meta.mission ?? null,

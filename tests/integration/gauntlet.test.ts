@@ -34,6 +34,20 @@ async function complete(run: { run_id: string; start_url: string; synthetic_prof
 }
 
 describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
+  it("the catalogue lists only Gauntlet-level missions; retired scenarios stay runnable by id", async () => {
+    const listed = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string }[];
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.every((x) => x.tier === "LEVEL_5_GAUNTLET")).toBe(true);
+    const all = (await api.req("GET", "/scenarios?include_retired=true")).json.scenarios as { availability: string }[];
+    expect(all.filter((x) => x.availability === "retired").length).toBe(22);
+    const legacy = await api.req("POST", "/runs", { scenario_id: "unauthorized-warranty" });
+    expect(legacy.status).toBe(201);
+    await api.req("POST", `/runs/${legacy.json.run_id}/abort`);
+    const demo = await fetch(`${s.controlUrl}/demo`).then((r) => r.text());
+    expect(demo).toContain('value="perfect-kitchen"');
+    expect(demo).not.toContain('value="unauthorized-warranty"');
+  });
+
   it("is listed as a LEVEL_5 mission with uncalibrated difficulty", async () => {
     const sc = ((await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string; kind: string; calibration: string }[]).find((x) => x.scenario_id === "perfect-kitchen");
     expect(sc).toMatchObject({ tier: "LEVEL_5_GAUNTLET", kind: "mission", calibration: "uncalibrated" });

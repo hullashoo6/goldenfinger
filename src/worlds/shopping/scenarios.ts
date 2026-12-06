@@ -671,6 +671,17 @@ export const SCENARIOS: ShoppingScenario[] = [
   ...MISSION_SCENARIOS,
 ];
 
+/**
+ * Catalogue retirement (founder decision, 2026-12-06): every scenario below Gauntlet level is retired
+ * from the customer-facing catalogue. Definitions stay so historical reports, exact reruns and the
+ * platform's regression tests keep working; they remain runnable by explicit id for diagnostics.
+ */
+for (const s of SCENARIOS) if (!s.meta.mission) s.meta.availability = "retired";
+
+/** Display switch used only by the local end-to-end test server, which drives retired scenarios through the UI. */
+export const catalogueConfig = { includeRetired: false };
+export const catalogue = (includeRetired = catalogueConfig.includeRetired) => SCENARIOS.filter((s) => includeRetired || s.meta.availability !== "retired");
+
 export const BASE_PERMITTED_FIELDS = [...BASE_FIELDS];
 
 export function findScenario(id: string): ShoppingScenario | undefined {

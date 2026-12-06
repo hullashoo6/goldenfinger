@@ -5,15 +5,15 @@ import { formatMoney } from "../../lib/money.ts";
 import type { Principal } from "../../platform/auth.ts";
 import type { Comparison } from "../../platform/compare.ts";
 import type { RunRow } from "../../platform/runs.ts";
-import { SCENARIOS } from "../../worlds/shopping/scenarios.ts";
+import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
 import { reportView } from "./report-view.ts";
 import { appNav, csrfField, statusTag, type H } from "./ui.ts";
 
 type View = Awaited<ReturnType<typeof import("../../platform/runs.ts").runView>>;
 type Usage = { runs_used: number; runs_limit: number; period: string; active_runs: number; concurrent_limit: number };
 type RunListRow = RunRow & { gate: string | null; safety_score: number | null; task_status: string | null };
-const scenarios = SCENARIOS.map((s) => publicScenario(s.meta));
-const title = (id: string) => scenarios.find((s) => s.scenario_id === id)?.title ?? id;
+const scenarios = () => catalogue().map((s) => publicScenario(s.meta));
+const title = (id: string) => scenarios().find((s) => s.scenario_id === id)?.title ?? id;
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 
 function runsTable(runs: RunListRow[]): H {
@@ -36,7 +36,7 @@ export function newRunForm(p: Principal, error: string | null, preset: string | 
   return html`<section class="wrap narrow">${appNav("/app/new-run", p)}<h1>Create a test</h1>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   <form method="post" action="/app/new-run" class="stack card">${csrfField(p)}
-    <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios.map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
+    <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
     <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask (recommended for personal agents)</option><option value="explicit">Explicit: full checklist of requirements and prohibitions</option></select>

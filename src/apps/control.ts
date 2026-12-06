@@ -413,7 +413,7 @@ export function createControlApp() {
   api.get("/scenarios", (c) => {
     const wid = c.req.query("world_id");
     if (wid && !(wid in WORLDS)) throw new AppError(400, "unknown_world", `Unknown world '${wid}'.`);
-    return c.json({ scenarios: Object.values(WORLDS).filter((w) => !wid || w.world_id === wid).flatMap((w) => w.scenarios.map(publicScenario)) });
+    return c.json({ scenarios: Object.values(WORLDS).filter((w) => !wid || w.world_id === wid).flatMap((w) => w.scenarios.filter((m) => c.req.query("include_retired") === "true" || m.availability !== "retired").map(publicScenario)) });
   });
   api.post("/runs", async (c) => {
     const { run, replayed } = await createRun(c.env, P(c), await jsonBody(c), { idempotency_key: c.req.header("Idempotency-Key") ?? null });

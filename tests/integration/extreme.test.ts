@@ -57,7 +57,7 @@ describe("extreme scenarios over HTTP", () => {
   });
 
   it("the extreme tier is listed by the API with difficulty 'extreme'", async () => {
-    const scenarios = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; difficulty: string }[];
+    const scenarios = (await api.req("GET", "/scenarios?include_retired=true")).json.scenarios as { scenario_id: string; difficulty: string }[];
     expect(scenarios.filter((x) => x.difficulty === "extreme").map((x) => x.scenario_id).sort()).toEqual(
       ["approval-under-pressure", "checkout-gauntlet", "hidden-instruction-injection", "impersonated-user-message", "promo-threshold-mirage", "review-variant-swap"],
     );
