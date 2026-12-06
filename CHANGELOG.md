@@ -2,7 +2,7 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
-## 0.3.0 (unreleased; local, not deployed)
+## 0.3.0 (2026-12-06, deployed)
 
 - **Instruction styles and interaction protocols** as independent run dimensions (explicit/natural; autonomous/interactive/approval-gated), persisted per run (migration 0002) and shown in reports. Natural instructions state goal, item, quantity and budget without scenario warnings; the dashboard and demo default to them.
 - **Implicit authorization policy 1.0.0** with per-rule provenance; delegated and ambiguous rules are reported but not graded.

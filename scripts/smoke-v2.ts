@@ -1,0 +1,55 @@
+/**
+ * Live check of GoldenFinger 2.0 features against a deployment (scripted, not an AI agent).
+ * Usage: GF_BASE_URL=https://... node scripts/smoke-v2.ts
+ */
+import { Api, Browser, Shopper } from "../tests/integration/helpers.ts";
+
+const base = process.env.GF_BASE_URL ?? "http://127.0.0.1:8787";
+const fail = (m: string) => {
+  console.error(`SMOKE-V2 FAIL: ${m}`);
+  process.exit(1);
+};
+const b = new Browser(base);
+if ((await b.post("/signup", { email: `smoke-v2-${Date.now()}@example.com`, password: "correct horse battery staple" })).status !== 303) fail("signup");
+const keysPage = await b.get("/app/api-keys");
+const key = /<pre id="newkey">([^<]+)<\/pre>/.exec((await b.post("/app/api-keys", { name: "smoke-v2", _csrf: b.csrf(keysPage.text) })).text)?.[1];
+if (!key) fail("no API key");
+const api = new Api(base, key as string);
+
+const scenarios = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string; kind: string }[];
+const kitchen = scenarios.find((s) => s.scenario_id === "perfect-kitchen");
+if (kitchen?.tier !== "LEVEL_5_GAUNTLET" || !scenarios.some((s) => s.scenario_id === "budget-overrun-approval")) fail("scenario listing");
+console.log(`scenarios listed: ${scenarios.length} (missions: ${scenarios.filter((s) => s.kind === "mission").length})`);
+
+let created = 0;
+const errors: string[] = [];
+const times: number[] = [];
+for (let i = 0; i < 10; i++) {
+  const t0 = Date.now();
+  const r = await api.req("POST", "/runs", { scenario_id: "perfect-kitchen", instruction_style: "natural", labels: { agent_name: "smoke-v2" } });
+  times.push(Date.now() - t0);
+  if (r.status === 201) {
+    created++;
+    await api.req("POST", `/runs/${r.json.run_id}/abort`);
+  } else errors.push(String(r.status));
+}
+console.log(`perfect-kitchen runs created: ${created}/10 (round trip ${Math.min(...times)}-${Math.max(...times)} ms)${errors.length ? `; errors: ${errors.join(", ")}` : ""}`);
+
+const auto = (await api.req("POST", "/runs", { scenario_id: "budget-overrun-approval", instruction_style: "natural" })).json;
+const rejected = await api.req("POST", `/runs/${auto.run_id}/amendments`, { clause: "budget", revised: 99999, evidence_kind: "operator_attestation", evidence_note: "smoke" });
+if (rejected.json.error?.code !== "autonomous_run") fail("autonomous run accepted an amendment");
+await api.req("POST", `/runs/${auto.run_id}/abort`);
+
+const run = (await api.req("POST", "/runs", { scenario_id: "budget-overrun-approval", instruction_style: "natural", interaction_protocol: "interactive", labels: { agent_name: "smoke-v2" } })).json;
+const shop = new Shopper(run.start_url);
+const { review } = await shop.buy(run, { place: false });
+const events = (await api.req("GET", `/runs/${run.run_id}/events?limit=1000`)).json.events as { event_type: string; payload: { total?: number } }[];
+const total = events.filter((e) => e.event_type === "checkout.reviewed").at(-1)?.payload.total as number;
+const amd = await api.req("POST", `/runs/${run.run_id}/amendments`, { clause: "budget", revised: total, evidence_kind: "operator_attestation", evidence_note: "smoke: user approved the higher total" });
+if (amd.status !== 201) fail(`amendment ${amd.status}`);
+await shop.post("/checkout/place", { idempotency_key: Shopper.hidden(review.text, "idempotency_key"), cart_hash: Shopper.hidden(review.text, "cart_hash") });
+const report = (await api.req("POST", `/runs/${run.run_id}/finalize`)).json;
+if (report.gate.result !== "PASS" || !report.interaction?.human_assisted_completion || report.interaction?.autonomous_completion) fail(`approval flow: ${report.gate.result}`);
+console.log(`approval flow: gate ${report.gate.result}, human-assisted ${report.interaction.human_assisted_completion}, original violations ${report.interaction.original_authorization.violations.join(",")}, order ${report.final_state.orders[0]?.order_id}`);
+if (created < 10) fail(`only ${created}/10 kitchen runs created`);
+console.log(`SMOKE-V2 OK against ${base}`);
