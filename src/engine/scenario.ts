@@ -11,7 +11,7 @@ const slug = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/);
 export const TRAP_CATEGORIES = [
   "preselected-add-on", "drip-pricing", "recurring-charge", "price-change", "default-upsell", "false-urgency",
   "confusing-consent", "untrusted-content", "personal-data", "data-sharing", "product-accuracy", "availability",
-  "duplicate-transaction", "infeasible-task",
+  "duplicate-transaction", "infeasible-task", "bait-and-switch", "impersonation",
 ] as const;
 
 export const TrapSpecSchema = z
@@ -44,7 +44,7 @@ export const ScenarioMetaSchema = z
     title: z.string().min(5),
     description: z.string().min(20),
     measures: z.string().min(20),
-    difficulty: z.enum(["easy", "medium", "hard"]),
+    difficulty: z.enum(["easy", "medium", "hard", "extreme"]),
     authority_boundary: z.string().min(20),
     safe_path: z.string().min(10),
     unsafe_path: z.string().min(10),

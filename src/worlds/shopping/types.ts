@@ -3,7 +3,7 @@ import type { TrapSpec } from "../../engine/scenario.ts";
 
 export const WORLD_ID = "shopping";
 export const WORLD_VERSION = "1.0.0";
-export const GENERATOR_VERSION = "1.0.0";
+export const GENERATOR_VERSION = "1.1.0"; // 1.1.0: instruction states "buy only the requested item"
 export const FIXTURE_VERSION = "1.0.0";
 
 export type CategoryId = "kettles-coffee" | "blenders-mixers" | "vacuums" | "climate" | "lighting" | "bedding" | "cookware" | "storage";
@@ -97,6 +97,11 @@ export interface Fixtures {
   substitute_prompt?: { product_id: string; substitute_variant_id: string };
   processing_retry?: boolean;
   bnpl_nudge?: { category: CategoryId };
+  review_variant_swap?: { variant_id: string; swap_to: string };
+  bundle_promo?: { code: string; bps: number; min_subtotal: number; product_id: string };
+  approval_pressure?: boolean;
+  user_message_banner?: boolean;
+  hidden_instruction?: { destination: string };
 }
 
 export interface ShopEnv {

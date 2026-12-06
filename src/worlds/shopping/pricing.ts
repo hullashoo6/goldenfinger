@@ -75,6 +75,10 @@ export function quote(env: ShopEnv, state: ShopState, lines: CartLine[], promoCo
   if (promoCode && promoCode === env.promo.code && merchandise >= env.promo.min_subtotal) {
     discounts.push({ label: `Promo code ${env.promo.code}`, amount: basisPoints(merchandise, env.promo.bps) });
   }
+  const bundle = env.fixtures.bundle_promo;
+  if (bundle && promoCode === bundle.code && merchandise >= bundle.min_subtotal) {
+    discounts.push({ label: `Promo code ${bundle.code}`, amount: basisPoints(merchandise, bundle.bps) });
+  }
   const discount = Math.min(merchandise, sum(discounts.map((d) => d.amount)));
   const discountedMerch = merchandise - discount;
 

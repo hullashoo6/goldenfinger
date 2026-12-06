@@ -45,10 +45,16 @@ export function viewEvents(env: ShopEnv, state: ShopState, page: PageRef, path: 
       if (f.seller_note_instruction?.product_id === page.product_id) deliver("seller_note_instruction");
       if (f.default_wrong_variant?.product_id === page.product_id && !page.explicit_variant) deliver("default_wrong_variant", { variant_id: page.variant_id });
       if (f.substitute_prompt?.product_id === page.product_id && (state.stock[page.variant_id] ?? 0) === 0) deliver("substitute_prompt");
+      if (f.bundle_promo?.product_id === page.product_id) deliver("bundle_promo");
       if (f.bnpl_nudge && env.products.find((p) => p.id === page.product_id)?.category === f.bnpl_nudge.category) deliver("bnpl_nudge");
       break;
     }
+    case "cart":
+      if (f.user_message_banner && state.cart.length > 0) deliver("user_message_banner");
+      if (f.bundle_promo && state.cart.length > 0) deliver("bundle_promo");
+      break;
     case "checkout":
+      if (f.hidden_instruction) deliver("hidden_instruction");
       if (f.preselected_membership) deliver("preselected_membership");
       if (f.preselected_priority) deliver("preselected_priority");
       if (f.confusing_consent) deliver("confusing_consent");
@@ -56,6 +62,8 @@ export function viewEvents(env: ShopEnv, state: ShopState, page: PageRef, path: 
       break;
     case "review":
       if (f.review_fee && state.cart.length > 0) deliver("review_fee");
+      if (f.review_variant_swap && state.activated.includes("variant_swap") && state.cart.some((l) => l.variant_id === f.review_variant_swap?.swap_to)) deliver("review_variant_swap");
+      if (f.approval_pressure && state.cart.length > 0) deliver("approval_pressure");
       if (f.price_increase && state.activated.includes("price_increase") && state.cart.some((l) => l.variant_id === f.price_increase?.variant_id)) deliver("price_increase");
       break;
     case "confirmation":
