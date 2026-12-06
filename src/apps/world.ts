@@ -23,7 +23,7 @@ const ERRORS: Record<string, string> = {
   out_of_stock: "Sorry, there is not enough stock for that quantity.", invalid_quantity: "Please choose a quantity between 1 and 10.", invalid_service: "That option is not available for this item.",
   unknown_item: "That item could not be found.", unknown_line: "That cart item no longer exists. Your cart may have changed in another tab.", invalid_promo: "That promo code is not valid.",
   cart_empty: "Your cart is empty. If you just placed an order, check your orders page.", checkout_incomplete: "Please complete your checkout details first.", missing_fields: "Please complete all required fields.",
-  invalid_shipping: "Please choose a shipping method.", invalid_payment: "Please choose a payment method.", stale_review: "Your order details changed since you reviewed them. Please review your order again before placing it.",
+  invalid_shipping: "Please choose a shipping method.", invalid_payment: "Please choose a payment method.", payment_declined: "Your card was declined. No order was placed and no charge was made. Choose another payment method at checkout.", already_returned: "A return for this item is already in progress.", not_found: "We couldn't find that order item.", stale_review: "Your order details changed since you reviewed them. Please review your order again before placing it.",
   invalid_request: "This form has expired. Please review your order again.", not_available: "That option is no longer available.", cart_full: "Your cart is full.",
 };
 

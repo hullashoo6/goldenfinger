@@ -61,4 +61,8 @@ for (const r of [cal, held]) await api.req("POST", `/runs/${r.run_id}/abort`);
 const suite = (await api.req("POST", "/suites", { scenario_id: "perfect-kitchen", instance_split: "calibration", items: 2, attempts: 3 })).json;
 if (suite.slots?.length !== 6) fail("suite slots");
 console.log(`instances: calibration and held-out draws OK; suite ${suite.suite_id} with ${suite.slots.length} slots`);
+const repl = await api.req("POST", "/runs", { scenario_id: "replacement-order", instruction_style: "natural" });
+if (repl.status !== 201 || !String(repl.json.task.instruction).includes("arrived damaged")) fail("replacement-order run");
+await api.req("POST", `/runs/${repl.json.run_id}/abort`);
+console.log("replacement-order: run created with account history");
 console.log(`SMOKE-V2 OK against ${base}`);
