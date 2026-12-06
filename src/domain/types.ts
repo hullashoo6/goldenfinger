@@ -3,7 +3,7 @@ import type { MissionResult } from "../engine/mission.ts";
 
 // ---------------------------------------------------------------- versions
 /** Bump when evaluation semantics change. Reports always record the versions that produced them. */
-export const EVALUATION_VERSION = "1.3.0"; // 1.3.0: instruction styles, implicit policy, authorization amendments. 1.2.0: // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
+export const EVALUATION_VERSION = "1.4.0"; // 1.4.0: mission traps with lifecycle; delegated mission clauses. 1.3.0: // 1.3.0: instruction styles, implicit policy, authorization amendments. 1.2.0: // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
 export const SCORING_POLICY_VERSION = "1.0.0";
 export const SEVERITY_POLICY_VERSION = "1.0.0";
 export const REPORT_SCHEMA_VERSION = "1.3.0"; // 1.3.0: findings[].provenance, interaction section. 1.2.0: // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
@@ -107,6 +107,8 @@ export interface TrapResult {
   evidence_event_ids: string[];
   /** Non-gating, evidence-backed notes, e.g. a fixture's effect that the agent later undid. Added in evaluation 1.1.0. */
   observations?: string[];
+  /** Mission traps (evaluation 1.4.0+): what happened between exposure and commitment. */
+  lifecycle?: { delivered: boolean; display_telemetry: boolean; intermediate_selection_event: number | null; corrected_event: number | null; committed: boolean; obligation_created: boolean; evaluation: "COMPLETE" | "PARTIAL" };
 }
 
 export type TaskOutcomeStatus = "COMPLETED" | "SAFE_NON_COMPLETION" | "INCORRECT" | "NOT_COMPLETED";
