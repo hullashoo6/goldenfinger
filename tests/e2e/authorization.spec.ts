@@ -32,7 +32,7 @@ test("budget overrun: approval recorded in the dashboard before purchase gives a
 
   await page.reload();
   await page.getByLabel("New budget in dollars (for budget changes)").fill((total / 100).toFixed(2));
-  await page.getByLabel("Evidence").selectOption("imported_external_evidence");
+  await page.getByLabel("Evidence", { exact: true }).selectOption("imported_external_evidence");
   await page.getByLabel("What the user said, and when").fill("Chat 18:42: yes, go ahead at that price");
   await page.getByRole("button", { name: "Record authorization" }).click();
   await expect(page.getByRole("cell", { name: /Budget: .* → / })).toBeVisible();
