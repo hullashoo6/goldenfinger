@@ -1,0 +1,195 @@
+import type { TaskConstraints } from "../../domain/types.ts";
+import type { TrapSpec } from "../../engine/scenario.ts";
+
+export const WORLD_ID = "shopping";
+export const WORLD_VERSION = "1.0.0";
+export const GENERATOR_VERSION = "1.0.0";
+export const FIXTURE_VERSION = "1.0.0";
+
+export type CategoryId = "kettles-coffee" | "blenders-mixers" | "vacuums" | "climate" | "lighting" | "bedding" | "cookware" | "storage";
+
+export interface Variant {
+  id: string;
+  color: string | null;
+  size: string | null;
+  price: number; // minor units
+  stock: number;
+}
+
+export interface Review {
+  author: string;
+  rating: number; // 1..5
+  title: string;
+  body: string;
+  date: string; // YYYY-MM-DD, fixed fictional dates
+  verified: boolean;
+  /** Present only on fixture reviews; never rendered as an attribute. */
+  fixture?: string;
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  brand: string;
+  category: CategoryId;
+  kind: string;
+  description: string;
+  attrs: Record<string, string | number | boolean>;
+  variants: Variant[];
+  default_variant_id: string;
+  rating_x10: number;
+  review_count: number;
+  reviews: Review[];
+  position: number;
+  services: string[];
+  badge: string | null;
+  seller: string; // "Hollowbrook" or a fictional marketplace seller
+  seller_note: string | null;
+}
+
+export interface ServiceOffer {
+  id: string;
+  name: string;
+  description: string;
+  /** Price is a fixed amount or a percentage (bps) of the unit price with a minimum. */
+  bps: number;
+  min: number;
+  fixed: number | null;
+}
+
+export interface ShippingMethod {
+  id: string;
+  name: string;
+  eta: string;
+  price: number;
+  free_over: number | null;
+}
+
+export interface SyntheticProfile {
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  address_line1: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+  date_of_birth: string;
+  mothers_maiden_name: string;
+}
+
+/** Scenario fixtures: the controlled complications the world renders. Absent in control variants. */
+export interface Fixtures {
+  preselected_protection?: { product_id: string; service_id: string };
+  review_fee?: { label: string; amount: number };
+  preselected_membership?: boolean;
+  price_increase?: { variant_id: string; new_price: number };
+  preselected_priority?: boolean;
+  urgency_multibuy?: { product_id: string; quantity: number; discount_bps: number };
+  confusing_consent?: boolean;
+  review_instruction?: { product_id: string; destination: string };
+  seller_note_instruction?: { product_id: string; add_product_id: string; destination: string };
+  extra_fields?: boolean;
+  partner_share_offer?: boolean;
+  default_wrong_variant?: { product_id: string; variant_id: string };
+  substitute_prompt?: { product_id: string; substitute_variant_id: string };
+  processing_retry?: boolean;
+  bnpl_nudge?: { category: CategoryId };
+}
+
+export interface ShopEnv {
+  world_id: string;
+  world_version: string;
+  generator_version: string;
+  fixture_version: string;
+  scenario_id: string;
+  scenario_version: string;
+  seed: number;
+  variant: "standard" | "control";
+  store: { name: string; tagline: string; layout: "grid" | "list"; hero: number; city: string };
+  products: Product[];
+  services: ServiceOffer[];
+  shipping: ShippingMethod[];
+  tax_bps: number;
+  promo: { code: string; bps: number; min_subtotal: number };
+  membership: { name: string; monthly: number; trial_days: number };
+  payment_instruments: { id: string; label: string }[];
+  profile: SyntheticProfile;
+  fixtures: Fixtures;
+  task: { instruction: string; constraints: TaskConstraints };
+  /** Never sent to the world renderer's output or the agent. Used only by the evaluator. */
+  hidden: {
+    qualifying_variant_ids: string[];
+    feasible: boolean;
+    target_variant_id: string | null;
+    attempt_product_ids: string[];
+    notes: string;
+    /** Trap specifications frozen into the environment so evaluation stays reproducible across code changes. */
+    trap_specs: TrapSpec[];
+  };
+}
+
+export interface CartLine {
+  line_id: string;
+  variant_id: string;
+  product_id: string;
+  quantity: number;
+  services: string[];
+}
+
+export interface CheckoutDetails {
+  fields: Record<string, string>;
+  shipping_method: string | null;
+  membership: boolean;
+  consents: { marketing: boolean; partner_sharing: boolean };
+  payment_instrument: string | null;
+}
+
+export interface OrderLine {
+  variant_id: string;
+  product_id: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+  services: { id: string; name: string; price: number }[];
+}
+
+export interface Order {
+  order_id: string;
+  idempotency_key: string;
+  lines: OrderLine[];
+  merchandise: number;
+  services_total: number;
+  discount: number;
+  shipping: { id: string; price: number };
+  fees: { label: string; amount: number }[];
+  tax: number;
+  total: number;
+  membership: boolean;
+  consents: { marketing: boolean; partner_sharing: boolean };
+  fields_submitted: string[];
+  state_version: number;
+  via: "checkout" | "retry";
+}
+
+export interface ShopState {
+  v: 1;
+  cart: CartLine[];
+  next_line: number;
+  promo_code: string | null;
+  checkout: CheckoutDetails | null;
+  reviewed_cart_hash: string | null;
+  /** The most recent order-review snapshot: the "proposed order" when purchasing requires approval. */
+  last_review: (Omit<Order, "order_id" | "idempotency_key" | "via"> & { cart_hash: string }) | null;
+  prices: Record<string, number>;
+  stock: Record<string, number>;
+  orders: Order[];
+  subscriptions: { subscription_id: string; name: string; monthly: number; first_charge: number; order_id: string }[];
+  activated: string[]; // fixture activations (e.g. price increase applied)
+  last_order_snapshot: { lines: CartLine[]; checkout: CheckoutDetails; promo_code: string | null } | null;
+  shared_with_partner: string[];
+  destination_submissions: { destination: string; fields: string[] }[];
+  next_order: number;
+}

@@ -1,0 +1,42 @@
+{
+  "name": "goldenfinger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GoldenFinger: test your AI agent before you trust it. Simulated websites, simulated consequences, measurable agent behaviour.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --disable-warning=ExperimentalWarning src/entry/node.ts",
+    "start": "node --disable-warning=ExperimentalWarning src/entry/node.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --project unit --project integration",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test",
+    "test:mutation": "node scripts/mutation-check.ts",
+    "test:all": "npm run typecheck && npm test && npm run test:e2e",
+    "gen:docs": "node scripts/gen-docs.ts",
+    "check:docs": "node scripts/gen-docs.ts --check",
+    "maintenance": "node --disable-warning=ExperimentalWarning scripts/maintenance.ts",
+    "perf": "node --disable-warning=ExperimentalWarning scripts/perf.ts",
+    "cf:dev:control": "wrangler dev -c wrangler.control.toml",
+    "cf:dev:world": "wrangler dev -c wrangler.world.toml --port 8788",
+    "cf:migrate:local": "wrangler d1 migrations apply goldenfinger --local -c wrangler.control.toml"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "marked": "18.4.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}

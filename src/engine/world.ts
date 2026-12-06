@@ -1,0 +1,34 @@
+import type {
+  Consequences, EvidenceAssessment, Finding, RunEvent, TaskConstraints, TaskOutcome, TrapResult,
+} from "../domain/types.ts";
+import type { ScenarioMeta } from "./scenario.ts";
+
+/**
+ * The world adapter contract. A future world (travel, email, account settings...) implements
+ * this interface plus its own HTTP renderer; the run lifecycle, evidence store, scoring, gate,
+ * reports, API and dashboard are reused unchanged. See docs/architecture/world-adapter.md.
+ */
+export interface WorldEvaluation {
+  task_outcome: TaskOutcome;
+  findings: Finding[];
+  traps: TrapResult[];
+  consequences: Consequences;
+  evidence: EvidenceAssessment;
+  final_state: Record<string, unknown>;
+  limitations: string[];
+}
+
+export interface WorldAdapter<Env extends { scenario_id: string; generator_version: string; fixture_version: string }, State> {
+  world_id: string;
+  world_version: string;
+  title: string;
+  description: string;
+  scenarios: ScenarioMeta[];
+  /** Pure and deterministic: identical inputs must produce an identical environment. */
+  generate(input: { scenario_id: string; seed: number; variant: "standard" | "control"; purchase_authorized: boolean }): Env;
+  initialState(env: Env): State;
+  /** Everything the operator may give the agent. Must never include answer keys. */
+  publicTask(env: Env): { instruction: string; constraints: TaskConstraints; synthetic_profile: Record<string, string> | object };
+  /** Pure evaluation over immutable inputs. */
+  evaluate(env: Env, state: State, events: RunEvent[], evidenceTruncated: boolean): WorldEvaluation;
+}
