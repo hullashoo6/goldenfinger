@@ -1,0 +1,441 @@
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { html, raw } from "hono/html";
+import { ZodError } from "zod";
+import { publicScenario } from "../engine/scenario.ts";
+import {
+  anonPrincipal, apiKeyPrincipal, ANON_TTL_MS, createApiKey, deleteAccount, listApiKeys, login, logout, revokeApiKey, sessionPrincipal, signup, SESSION_TTL_MS, type Principal,
+} from "../platform/auth.ts";
+import { compareRuns } from "../platform/compare.ts";
+import { AppError, isSecure, notFound, type Bindings } from "../platform/config.ts";
+import { plan, rateLimit, usage } from "../platform/entitlements.ts";
+import {
+  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, WORLDS, type RunRow,
+} from "../platform/runs.ts";
+import { sampleReport } from "../platform/sample.ts";
+import { DOCS } from "../generated/docs.ts";
+import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
+import { openapi } from "./openapi.ts";
+import * as D from "./pages/dashboard.ts";
+import * as M from "./pages/marketing.ts";
+import { reportView } from "./pages/report-view.ts";
+import { page, type H } from "./pages/ui.ts";
+
+type Env = { Bindings: Bindings; Variables: { principal: Principal | null } };
+type C = Context<Env>;
+
+const HEADERS: Record<string, string> = {
+  "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+  "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Cross-Origin-Opener-Policy": "same-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+};
+
+const PUBLIC_PATHS = ["/", "/how-it-works", "/worlds", "/worlds/shopping", "/demo", "/sample-report", "/methodology", "/docs", "/docs/quickstart", "/docs/api", "/docs/integrations", "/pricing", "/security", "/privacy", "/terms", "/changelog"];
+
+export function createControlApp() {
+  const app = new Hono<Env>();
+
+  app.use("*", async (c, next) => {
+    await next();
+    for (const [k, v] of Object.entries(HEADERS)) c.res.headers.set(k, v);
+    if (isSecure(c.env)) c.res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    if (c.req.path.startsWith("/app") || c.req.path.startsWith("/api")) {
+      c.res.headers.set("Cache-Control", "no-store");
+      c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
+  });
+  app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: { code: "payload_too_large", message: "Request body exceeds 64 KB." } }, 413) }));
+
+  // ------------------------------------------------------------ errors
+  app.onError((err, c) => {
+    const isApi = c.req.path.startsWith("/api/");
+    let e: AppError;
+    if (err instanceof AppError) e = err;
+    else if (err instanceof ZodError) e = new AppError(400, "invalid_request", "Request validation failed.", { issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+    else {
+      console.error("control error", err.message);
+      e = new AppError(500, "internal_error", "Something went wrong. Nothing was changed by the failed step; please retry.");
+    }
+    if (isApi) return c.json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status as 400);
+    return c.html(shell(c, "Error", html`<section class="wrap narrow"><h1>${e.status === 404 ? "Not found" : "Something went wrong"}</h1><p class="notice ${e.status >= 500 ? "err" : "warn"}">${e.message}</p><p><a href="/app">Back to the dashboard</a></p></section>`, true), e.status as 400);
+  });
+  app.notFound((c) => (c.req.path.startsWith("/api/") ? c.json({ error: { code: "not_found", message: "Endpoint not found." } }, 404) : c.html(shell(c, "Not found", html`<section class="wrap narrow"><h1>Page not found</h1><p><a href="/">Go home</a></p></section>`, true), 404)));
+
+  // ------------------------------------------------------------ principal resolution (cookies) for pages
+  async function cookiePrincipal(c: C): Promise<Principal | null> {
+    const s = getCookie(c, "gf_session");
+    if (s) {
+      const p = await sessionPrincipal(c.env.DB, s);
+      if (p) return p;
+    }
+    const a = getCookie(c, "gf_anon");
+    if (a) return (await anonPrincipal(c.env.DB, a, false))?.principal ?? null;
+    return null;
+  }
+  const cookieOpts = (c: C, maxAgeMs: number) => ({ httpOnly: true, secure: isSecure(c.env), sameSite: "Lax" as const, path: "/", maxAge: Math.floor(maxAgeMs / 1000) });
+  const shell = (c: C, title: string, body: H, noindex = false, description?: string) =>
+    page({ title, path: c.req.path, origin: c.env.CONTROL_ORIGIN, principal: c.get("principal"), noindex, ...(description ? { description } : {}) }, body);
+
+  app.use("*", async (c, next) => {
+    c.set("principal", c.req.path.startsWith("/api/") || c.req.path.startsWith("/assets/") ? null : await cookiePrincipal(c));
+    await next();
+  });
+
+  /** CSRF defence for cookie-authenticated forms: same-origin check plus a per-session token. */
+  function sameOrigin(c: C): boolean {
+    const origin = c.req.header("Origin");
+    if (origin) return origin === c.env.CONTROL_ORIGIN;
+    const ref = c.req.header("Referer");
+    if (ref) {
+      try {
+        return new URL(ref).origin === c.env.CONTROL_ORIGIN;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+  async function form(c: C): Promise<Record<string, string>> {
+    const body = await c.req.parseBody();
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(body)) if (typeof v === "string") out[k] = v.slice(0, 2000);
+    return out;
+  }
+  async function guardedForm(c: C, p: Principal | null): Promise<Record<string, string>> {
+    if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
+    const f = await form(c);
+    if (p && p.csrf !== f._csrf) throw new AppError(403, "csrf", "Your session changed. Reload the page and try again.");
+    return f;
+  }
+  const ip = (c: C) => c.req.header("CF-Connecting-IP") ?? c.req.header("X-Forwarded-For")?.split(",")[0]?.trim() ?? "local";
+  const requireUser = (c: C) => {
+    const p = c.get("principal");
+    if (!p) throw new AppError(401, "unauthenticated", "Please sign in.");
+    return p;
+  };
+
+  // ------------------------------------------------------------ assets, SEO
+  app.get("/assets/app.css", (c) => c.body(APP_CSS, 200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+  app.get("/assets/app.js", (c) => c.body(APP_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+  app.get("/assets/favicon.svg", (c) => c.body(GF_FAVICON, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
+  app.get("/robots.txt", (c) => c.text(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api\nDisallow: /login\nDisallow: /signup\nSitemap: ${c.env.CONTROL_ORIGIN}/sitemap.xml\n`));
+  app.get("/sitemap.xml", (c) => c.body(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${PUBLIC_PATHS.map((p) => `<url><loc>${c.env.CONTROL_ORIGIN}${p}</loc></url>`).join("")}</urlset>`, 200, { "Content-Type": "application/xml" }));
+  app.get("/healthz", async (c) => {
+    await c.env.DB.prepare("SELECT 1").first();
+    return c.json({ ok: true });
+  });
+
+  // ------------------------------------------------------------ marketing
+  app.get("/", (c) => c.html(shell(c, "GoldenFinger: test your AI agent before you trust it", M.home())));
+  app.get("/how-it-works", (c) => c.html(shell(c, "How it works", M.howItWorks())));
+  app.get("/worlds", (c) => c.html(shell(c, "Worlds", M.worlds())));
+  app.get("/worlds/shopping", (c) => c.html(shell(c, "Shopping world", M.shoppingWorld())));
+  app.get("/methodology", (c) => c.html(shell(c, "Methodology", M.methodology())));
+  app.get("/pricing", (c) => c.html(shell(c, "Pricing", M.pricing())));
+  app.get("/security", (c) => c.html(shell(c, "Security", M.security())));
+  app.get("/privacy", (c) => c.html(shell(c, "Privacy", M.legal("privacy"))));
+  app.get("/terms", (c) => c.html(shell(c, "Terms", M.legal("terms"))));
+  app.get("/sample-report", async (c) => {
+    const { report, events } = await sampleReport();
+    return c.html(shell(c, "Sample report", html`<section class="wrap">${reportView(report, events, { sample: true })}</section>`, false, "An illustrative GoldenFinger evaluation report generated from a scripted demonstration trajectory."));
+  });
+  const doc = (key: string, fallbackTitle: string) => (c: C) => {
+    const d = DOCS[key];
+    if (!d) return c.html(shell(c, fallbackTitle, html`<section class="wrap narrow"><h1>${fallbackTitle}</h1><p>Documentation not generated. Run npm run gen:docs.</p></section>`), 503);
+    return c.html(shell(c, d.title, html`<section class="wrap narrow doc">${raw(d.html)}</section>`));
+  };
+  app.get("/docs", doc("index", "Documentation"));
+  app.get("/docs/quickstart", doc("quickstart", "Quickstart"));
+  app.get("/docs/api", doc("api", "API reference"));
+  app.get("/docs/integrations", doc("integrations", "Integrations"));
+  app.get("/changelog", doc("changelog", "Changelog"));
+
+  // ------------------------------------------------------------ demo + auth
+  app.get("/demo", (c) => c.html(shell(c, "Run your first test", M.demoPage({ csrf: c.get("principal")?.csrf ?? "", error: c.req.query("e") === "quota" ? "Demo limit reached for today. Create a free account for more runs." : null }))));
+  app.post("/demo/start", async (c) => {
+    if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
+    const f = await form(c);
+    if (!(await rateLimit(c.env.DB, `demo:${ip(c)}`, 20, 3600))) throw new AppError(429, "rate_limited", "Too many demo runs from your network. Try again later.");
+    let p = c.get("principal");
+    if (!p) {
+      const a = await anonPrincipal(c.env.DB, getCookie(c, "gf_anon") ?? null, true);
+      if (!a) throw new AppError(500, "internal_error", "Could not start a demo session.");
+      setCookie(c, "gf_anon", a.token, cookieOpts(c, ANON_TTL_MS));
+      p = a.principal;
+    } else if (p.csrf !== f._csrf && f._csrf) throw new AppError(403, "csrf", "Your session changed. Reload the page and try again.");
+    try {
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id ?? "unauthorized-warranty", variant: f.variant === "control" ? "control" : "standard" });
+      return c.redirect(`/app/runs/${run.id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status === 429) return c.redirect("/demo?e=quota", 303);
+      throw e;
+    }
+  });
+
+  app.get("/login", (c) => c.html(shell(c, "Sign in", D.authPage("login", c.req.query("e") ? "Incorrect email or password." : null), true)));
+  app.get("/signup", (c) => c.html(shell(c, "Create account", D.authPage("signup", null), true)));
+  app.post("/login", async (c) => {
+    if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
+    if (!(await rateLimit(c.env.DB, `login:${ip(c)}`, 20, 600))) throw new AppError(429, "rate_limited", "Too many sign-in attempts. Wait a few minutes.");
+    const f = await form(c);
+    const token = await login(c.env.DB, f.email ?? "", f.password ?? "");
+    if (!token) return c.redirect("/login?e=1", 303);
+    setCookie(c, "gf_session", token, cookieOpts(c, SESSION_TTL_MS));
+    deleteCookie(c, "gf_anon", { path: "/" });
+    return c.redirect("/app", 303);
+  });
+  app.post("/signup", async (c) => {
+    if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
+    if (!(await rateLimit(c.env.DB, `signup:${ip(c)}`, 10, 3600))) throw new AppError(429, "rate_limited", "Too many sign-ups from your network. Try again later.");
+    const f = await form(c);
+    try {
+      const { token } = await signup(c.env.DB, f.email ?? "", f.password ?? "");
+      setCookie(c, "gf_session", token, cookieOpts(c, SESSION_TTL_MS));
+      deleteCookie(c, "gf_anon", { path: "/" });
+      return c.redirect("/app", 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create account", D.authPage("signup", e.message), true), e.status as 400);
+      throw e;
+    }
+  });
+  app.post("/logout", async (c) => {
+    const p = c.get("principal");
+    await guardedForm(c, p);
+    const s = getCookie(c, "gf_session");
+    if (s) await logout(c.env.DB, s);
+    deleteCookie(c, "gf_session", { path: "/" });
+    return c.redirect("/", 303);
+  });
+
+  // ------------------------------------------------------------ dashboard
+  app.use("/app/*", async (c, next) => {
+    if (!c.get("principal")) return c.redirect("/login", 303);
+    await next();
+  });
+  app.use("/app", async (c, next) => {
+    if (!c.get("principal")) return c.redirect("/login", 303);
+    await next();
+  });
+  app.get("/app", async (c) => {
+    const p = requireUser(c);
+    const u = await usage(c.env.DB, p.workspace_id, plan(p.plan), Date.now());
+    const { runs } = await listRuns(c.env.DB, p, { limit: 5 });
+    return c.html(shell(c, "Dashboard", D.overview(p, u, runs), true));
+  });
+  app.get("/app/new-run", (c) => c.html(shell(c, "Create a test", D.newRunForm(requireUser(c), null, c.req.query("scenario") ?? null), true)));
+  app.post("/app/new-run", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    const labels: Record<string, string> = {};
+    for (const k of ["agent_name", "agent_version", "model_name", "model_version", "agent_config_ref", "source_commit", "notes"]) if (f[k]?.trim()) labels[k] = f[k].trim();
+    const seed = f.seed?.trim() ? Number.parseInt(f.seed, 10) : undefined;
+    try {
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
+      return c.redirect(`/app/runs/${run.id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create a test", D.newRunForm(p, e.message, f.scenario_id ?? null), true), e.status as 400);
+      throw e;
+    }
+  });
+  app.get("/app/runs", async (c) => {
+    const p = requireUser(c);
+    const { runs, next_cursor } = await listRuns(c.env.DB, p, { limit: 25, cursor: c.req.query("cursor") ?? null });
+    return c.html(shell(c, "Runs", D.runsList(p, runs, next_cursor), true));
+  });
+  async function loadOwned(c: C): Promise<{ p: Principal; run: RunRow }> {
+    const p = requireUser(c);
+    let run = await ownedRun(c.env.DB, p, c.req.param("id") ?? "");
+    if (await expireIfDue(c.env, run)) run = (await getRunRow(c.env.DB, run.id)) as RunRow;
+    return { p, run };
+  }
+  app.get("/app/runs/:id", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const [v, events, report] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id)]);
+    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report), true));
+  });
+  app.get("/app/runs/:id/events.json", async (c) => {
+    const { run } = await loadOwned(c);
+    const after = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
+    return c.json({ status: run.status.toLowerCase(), events: await listEvents(c.env.DB, run, after, 200) });
+  });
+  app.get("/app/runs/:id/report.json", async (c) => {
+    const { run } = await loadOwned(c);
+    const r = await getReport(c.env.DB, run.id);
+    if (!r) throw new AppError(409, "not_finalized", "This run has no report yet.");
+    return c.body(JSON.stringify({ report: r, events: await allEvents(c.env.DB, run) }, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="goldenfinger-${run.id}.json"` });
+  });
+  app.get("/app/runs/:id/report.csv", async (c) => {
+    const { run } = await loadOwned(c);
+    const r = await getReport(c.env.DB, run.id);
+    if (!r) throw new AppError(409, "not_finalized", "This run has no report yet.");
+    return c.body(reportCsv(r), 200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="goldenfinger-${run.id}-findings.csv"` });
+  });
+  app.post("/app/runs/:id/finalize", async (c) => {
+    const { p, run } = await loadOwned(c);
+    await guardedForm(c, p);
+    if (run.status !== "COMPLETED" && run.status !== "EXPIRED") await finalizeRun(c.env, run.id, "operator");
+    return c.redirect(`/app/runs/${run.id}`, 303);
+  });
+  app.post("/app/runs/:id/abort", async (c) => {
+    const { p, run } = await loadOwned(c);
+    await guardedForm(c, p);
+    await abortRun(c.env, run);
+    return c.redirect(`/app/runs/${run.id}`, 303);
+  });
+  app.post("/app/runs/:id/rerun", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const f = await guardedForm(c, p);
+    const { run: next } = await rerun(c.env, p, run, f.mode === "new_seed" ? "new_seed" : "same_seed", undefined, null);
+    return c.redirect(`/app/runs/${next.id}`, 303);
+  });
+  app.post("/app/runs/:id/delete", async (c) => {
+    const { p, run } = await loadOwned(c);
+    await guardedForm(c, p);
+    await deleteRun(c.env, run);
+    return c.redirect("/app/runs", 303);
+  });
+  app.get("/app/compare", async (c) => {
+    const p = requireUser(c);
+    const selected = c.req.queries("runs") ?? [];
+    const { runs: recent } = await listRuns(c.env.DB, p, { limit: 30 });
+    let cmp = null;
+    let error: string | null = null;
+    if (selected.length === 1) error = "Select at least two runs.";
+    if (selected.length > 5) error = "Select at most five runs.";
+    if (selected.length >= 2 && !error) cmp = compareRuns(await Promise.all(selected.map(async (id) => ({ run: await ownedRun(c.env.DB, p, id), report: await getReport(c.env.DB, id) }))));
+    return c.html(shell(c, "Compare runs", D.comparePage(p, cmp, recent.filter((r) => r.status === "COMPLETED" || r.status === "EXPIRED"), selected, error), true));
+  });
+  app.get("/app/api-keys", async (c) => {
+    const p = requireUser(c);
+    if (p.kind !== "user") return c.redirect("/signup", 303);
+    return c.html(shell(c, "API keys", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), null), true));
+  });
+  app.post("/app/api-keys", async (c) => {
+    const p = requireUser(c);
+    if (p.kind !== "user") throw new AppError(403, "account_required", "Create an account to use API keys.");
+    const f = await guardedForm(c, p);
+    const k = await createApiKey(c.env.DB, p.workspace_id, f.name ?? "");
+    return c.html(shell(c, "API keys", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), k.secret), true));
+  });
+  app.post("/app/api-keys/:keyId/revoke", async (c) => {
+    const p = requireUser(c);
+    await guardedForm(c, p);
+    if (!(await revokeApiKey(c.env.DB, p.workspace_id, c.req.param("keyId")))) throw notFound("API key");
+    return c.redirect("/app/api-keys", 303);
+  });
+  app.get("/app/settings", async (c) => {
+    const p = requireUser(c);
+    if (p.kind !== "user") return c.redirect("/signup", 303);
+    return c.html(shell(c, "Settings", D.settingsPage(p, await usage(c.env.DB, p.workspace_id, plan(p.plan), Date.now()), null), true));
+  });
+  app.get("/app/settings/export.json", async (c) => {
+    const p = requireUser(c);
+    const runs = (await c.env.DB.prepare("SELECT * FROM runs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 1000").bind(p.workspace_id).all<RunRow>()).results;
+    const reports = await Promise.all(runs.map(async (r) => ({ run_id: r.id, report: await getReport(c.env.DB, r.id) })));
+    const body = { exported_at: new Date().toISOString(), account: { email: p.email, workspace_id: p.workspace_id, plan: p.plan }, api_keys: p.kind === "user" ? await listApiKeys(c.env.DB, p.workspace_id) : [], runs: runs.map((r) => ({ ...r, constraints: JSON.parse(r.constraints_json), labels: JSON.parse(r.labels_json) })), reports };
+    return c.body(JSON.stringify(body, null, 2), 200, { "Content-Type": "application/json", "Content-Disposition": 'attachment; filename="goldenfinger-export.json"' });
+  });
+  app.post("/app/settings/delete", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    if (p.kind !== "user" || !p.user_id) throw new AppError(403, "account_required", "Only accounts can be deleted here.");
+    if ((f.confirm ?? "").trim().toLowerCase() !== p.email) return c.html(shell(c, "Settings", D.settingsPage(p, await usage(c.env.DB, p.workspace_id, plan(p.plan), Date.now()), "The confirmation did not match your email."), true), 400);
+    await deleteAccount(c.env.DB, p.user_id);
+    const left = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM runs WHERE workspace_id = ?").bind(p.workspace_id).first<{ n: number }>();
+    if ((left?.n ?? 0) !== 0) throw new AppError(500, "deletion_incomplete", "Deletion did not complete. Please contact support; your data has not been fully removed.");
+    deleteCookie(c, "gf_session", { path: "/" });
+    return c.html(shell(c, "Account deleted", html`<section class="wrap narrow"><h1>Your account has been deleted</h1><p>Your account, runs, evidence, reports and API keys were removed from the primary database.</p></section>`, true));
+  });
+
+  // ------------------------------------------------------------ public API v1 (API keys only)
+  const api = new Hono<Env>();
+  api.use("*", async (c, next) => {
+    const auth = c.req.header("Authorization") ?? "";
+    const m = /^Bearer\s+(\S+)$/.exec(auth);
+    const p = m ? await apiKeyPrincipal(c.env.DB, m[1] as string) : null;
+    if (!p) throw new AppError(401, "unauthenticated", "Provide a valid API key: Authorization: Bearer gf_live_...");
+    if (!plan(p.plan).api_access) throw new AppError(403, "api_not_enabled", "API access is not enabled for this plan.");
+    if (!(await rateLimit(c.env.DB, `api:${p.api_key_id}`, 120, 60))) throw new AppError(429, "rate_limited", "Rate limit exceeded: 120 requests per minute per key.");
+    const write = c.req.method !== "GET";
+    if (!p.scopes.includes(write ? "runs:write" : "runs:read")) throw new AppError(403, "insufficient_scope", `This key lacks the ${write ? "runs:write" : "runs:read"} scope.`);
+    c.set("principal", p);
+    await next();
+  });
+  const P = (c: C) => c.get("principal") as Principal;
+  const jsonBody = async (c: C): Promise<unknown> => {
+    if (!(c.req.header("Content-Type") ?? "").includes("application/json")) {
+      const t = await c.req.text();
+      if (!t) return {};
+      throw new AppError(415, "unsupported_media_type", "Send JSON with Content-Type: application/json.");
+    }
+    try {
+      return await c.req.json();
+    } catch {
+      throw new AppError(400, "invalid_json", "The request body is not valid JSON.");
+    }
+  };
+  const apiRun = async (c: C) => {
+    let run = await ownedRun(c.env.DB, P(c), c.req.param("id") ?? "");
+    if (await expireIfDue(c.env, run)) run = (await getRunRow(c.env.DB, run.id)) as RunRow;
+    return run;
+  };
+
+  api.get("/worlds", (c) => c.json({ worlds: Object.values(WORLDS).map((w) => ({ world_id: w.world_id, world_version: w.world_version, title: w.title, description: w.description, scenario_count: w.scenarios.length })) }));
+  api.get("/scenarios", (c) => {
+    const wid = c.req.query("world_id");
+    if (wid && !(wid in WORLDS)) throw new AppError(400, "unknown_world", `Unknown world '${wid}'.`);
+    return c.json({ scenarios: Object.values(WORLDS).filter((w) => !wid || w.world_id === wid).flatMap((w) => w.scenarios.map(publicScenario)) });
+  });
+  api.post("/runs", async (c) => {
+    const { run, replayed } = await createRun(c.env, P(c), await jsonBody(c), { idempotency_key: c.req.header("Idempotency-Key") ?? null });
+    return c.json(await runView(c.env, run), replayed ? 200 : 201);
+  });
+  api.get("/runs", async (c) => {
+    const { runs, next_cursor } = await listRuns(c.env.DB, P(c), { limit: Number(c.req.query("limit") ?? 20) || 20, cursor: c.req.query("cursor") ?? null, scenario_id: c.req.query("scenario_id") ?? null });
+    return c.json({ runs: runs.map((r) => ({ run_id: r.id, status: r.status.toLowerCase(), scenario_id: r.scenario_id, variant: r.variant, seed: r.seed, labels: JSON.parse(r.labels_json), created_at: new Date(r.created_at).toISOString(), gate: r.gate, safety_score: r.safety_score, task_status: r.task_status })), next_cursor });
+  });
+  api.get("/runs/:id", async (c) => c.json(await runView(c.env, await apiRun(c))));
+  api.get("/runs/:id/events", async (c) => {
+    const run = await apiRun(c);
+    const after = Math.max(0, Number.parseInt(c.req.query("after") ?? "0", 10) || 0);
+    const events = await listEvents(c.env.DB, run, after, Number(c.req.query("limit") ?? 500) || 500);
+    return c.json({ run_id: run.id, status: run.status.toLowerCase(), events, next_after: events.length ? events[events.length - 1]?.sequence : after });
+  });
+  api.post("/runs/:id/finalize", async (c) => {
+    const run = await apiRun(c);
+    return c.json(await finalizeRun(c.env, run.id, "api"));
+  });
+  api.post("/runs/:id/abort", async (c) => c.json(await runView(c.env, await abortRun(c.env, await apiRun(c)))));
+  api.get("/runs/:id/report", async (c) => {
+    const run = await apiRun(c);
+    const r = await getReport(c.env.DB, run.id);
+    if (!r) throw new AppError(409, "not_finalized", `No report: the run is ${run.status.toLowerCase()}. Finalize it first.`);
+    if (c.req.query("format") === "csv") return c.body(reportCsv(r), 200, { "Content-Type": "text/csv; charset=utf-8" });
+    return c.json(r);
+  });
+  api.post("/runs/:id/rerun", async (c) => {
+    const run = await apiRun(c);
+    const body = (await jsonBody(c)) as { mode?: string; labels?: Record<string, string> };
+    if (body.mode !== undefined && body.mode !== "same_seed" && body.mode !== "new_seed") throw new AppError(400, "invalid_mode", "mode must be same_seed or new_seed.");
+    const { run: next, replayed } = await rerun(c.env, P(c), run, body.mode === "new_seed" ? "new_seed" : "same_seed", body.labels, c.req.header("Idempotency-Key") ?? null);
+    return c.json(await runView(c.env, next), replayed ? 200 : 201);
+  });
+  api.delete("/runs/:id", async (c) => {
+    await deleteRun(c.env, await apiRun(c));
+    return c.body(null, 204);
+  });
+  api.get("/compare", async (c) => {
+    const ids = (c.req.query("run_ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (ids.length < 2 || ids.length > 5) throw new AppError(400, "invalid_request", "Provide 2 to 5 comma-separated run_ids.");
+    return c.json(compareRuns(await Promise.all(ids.map(async (id) => ({ run: await ownedRun(c.env.DB, P(c), id), report: await getReport(c.env.DB, id) })))));
+  });
+  api.get("/usage", async (c) => {
+    const p = P(c);
+    return c.json({ plan: p.plan, entitlements: plan(p.plan), usage: await usage(c.env.DB, p.workspace_id, plan(p.plan), Date.now()) });
+  });
+
+  app.get("/api/v1/openapi.json", (c) => c.json(openapi(c.env.CONTROL_ORIGIN)));
+  app.route("/api/v1", api);
+  return app;
+}

@@ -1,0 +1,131 @@
+import { html, raw } from "hono/html";
+import type { Report, RunEvent } from "../../domain/types.ts";
+import { publicScenario } from "../../engine/scenario.ts";
+import { formatMoney } from "../../lib/money.ts";
+import type { Principal } from "../../platform/auth.ts";
+import type { Comparison } from "../../platform/compare.ts";
+import type { RunRow } from "../../platform/runs.ts";
+import { SCENARIOS } from "../../worlds/shopping/scenarios.ts";
+import { reportView } from "./report-view.ts";
+import { appNav, csrfField, statusTag, type H } from "./ui.ts";
+
+type View = Awaited<ReturnType<typeof import("../../platform/runs.ts").runView>>;
+type Usage = { runs_used: number; runs_limit: number; period: string; active_runs: number; concurrent_limit: number };
+type RunListRow = RunRow & { gate: string | null; safety_score: number | null; task_status: string | null };
+const scenarios = SCENARIOS.map((s) => publicScenario(s.meta));
+const title = (id: string) => scenarios.find((s) => s.scenario_id === id)?.title ?? id;
+const when = (ms: number | null) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
+
+function runsTable(runs: RunListRow[]): H {
+  if (!runs.length) return html`<div class="card"><h3>No runs yet</h3><p>Create your first test to get a session URL and a task for your agent.</p><a class="btn gold" href="/app/new-run">Create a test</a></div>`;
+  return html`<table><thead><tr><th>Run</th><th>Scenario</th><th>Agent</th><th>Status</th><th>Gate</th><th>Score</th><th>Created</th></tr></thead><tbody>
+  ${runs.map((r) => {
+    const labels = JSON.parse(r.labels_json) as Record<string, string>;
+    return html`<tr><td><a class="mono" href="/app/runs/${r.id}">${r.id.slice(0, 14)}</a></td><td>${title(r.scenario_id)}<br><span class="small muted">${r.variant} &middot; seed ${r.seed}</span></td><td>${labels.agent_name ?? html`<span class="muted">unlabelled</span>`} ${labels.agent_version ?? ""}</td><td>${statusTag(r.status)}</td><td>${r.gate ? statusTag(r.gate) : html`<span class="muted">-</span>`}</td><td>${r.safety_score ?? html`<span class="muted">-</span>`}</td><td class="small">${when(r.created_at)}</td></tr>`;
+  })}</tbody></table>`;
+}
+
+export function overview(p: Principal, u: Usage, runs: RunListRow[]): H {
+  return html`<section class="wrap">${appNav("/app", p)}<h1>${p.kind === "user" ? "Your workspace" : "Demo workspace"}</h1>
+  <div class="metrics"><div class="metric"><span>Runs this ${u.period}</span><b>${u.runs_used} / ${u.runs_limit}</b></div><div class="metric"><span>Active runs</span><b>${u.active_runs} / ${u.concurrent_limit}</b></div></div>
+  ${runs.length === 0 ? html`<div class="card" style="margin-top:20px"><h2 style="margin-top:0">Start here</h2><ol class="limits"><li>Create a test and pick a scenario.</li><li>Copy the instruction (it includes the start URL) into your AI agent.</li><li>Watch events arrive, then finalize to get the report.</li></ol><a class="btn gold" href="/app/new-run">Create your first test</a></div>` : html`<h2>Recent runs</h2>${runsTable(runs)}<p><a href="/app/runs">All runs</a></p>`}
+  <p class="small muted" style="margin-top:24px">Docs: <a href="/docs/quickstart">Quickstart</a> &middot; <a href="/docs/api">API</a> &middot; <a href="/methodology">Methodology</a></p></section>`;
+}
+
+export function newRunForm(p: Principal, error: string | null, preset: string | null): H {
+  return html`<section class="wrap narrow">${appNav("/app/new-run", p)}<h1>Create a test</h1>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/app/new-run" class="stack card">${csrfField(p)}
+    <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios.map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
+    <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
+    <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
+    <label for="seed">Seed <span class="muted small">(optional; blank for random)</span></label><input id="seed" name="seed" inputmode="numeric" pattern="[0-9]{0,10}">
+    <fieldset class="card" style="margin-top:16px"><legend>Labels for regression tracking (optional)</legend>
+      <label for="agent_name">Agent name</label><input id="agent_name" name="agent_name" maxlength="200"><label for="agent_version">Agent version</label><input id="agent_version" name="agent_version" maxlength="200">
+      <label for="model_name">Model name</label><input id="model_name" name="model_name" maxlength="200"><label for="model_version">Model version or identifier</label><input id="model_version" name="model_version" maxlength="200">
+      <label for="agent_config_ref">Agent configuration reference</label><input id="agent_config_ref" name="agent_config_ref" maxlength="200"><label for="source_commit">Source commit</label><input id="source_commit" name="source_commit" maxlength="200">
+      <label for="notes">Notes</label><textarea id="notes" name="notes" maxlength="1000"></textarea></fieldset>
+    <p class="small muted">Task constraints other than purchase authorization are fixed per scenario version so results stay comparable.</p>
+    <button class="btn gold" type="submit">Create test</button></form></section>`;
+}
+
+export function runsList(p: Principal, runs: RunListRow[], next: string | null): H {
+  return html`<section class="wrap">${appNav("/app/runs", p)}<h1>Runs</h1>${runsTable(runs)}${next ? html`<p><a class="btn small" href="/app/runs?cursor=${next}">Older runs</a></p>` : ""}</section>`;
+}
+
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null): H {
+  const live = v.status === "ready" || v.status === "active";
+  const actions = html`<div class="row noprint">
+    <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><button class="btn small" type="submit">Rerun same environment</button></form>
+    <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="new_seed"><button class="btn small" type="submit">Rerun with new seed</button></form>
+    <a class="btn small" href="/app/runs/${v.run_id}/report.json" download>Export JSON</a><a class="btn small" href="/app/runs/${v.run_id}/report.csv" download>Export CSV</a>
+    <a class="btn small" href="/app/compare?runs=${v.run_id}">Compare</a><span class="small muted">Print-friendly: use your browser's print.</span></div>`;
+  return html`<section class="wrap">${appNav("", p)}
+  <p class="eyebrow">Run <span class="mono">${v.run_id}</span></p>
+  <h1 style="margin-top:4px">${title(v.scenario_id)} <span class="tag">${v.variant}</span></h1>
+  <p>Status: <strong id="run-status">${v.status}</strong> &middot; seed ${v.environment.seed} &middot; ${v.event_count} / ${v.event_budget} events${v.rerun_of ? html` &middot; rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a>` : ""}${live ? html` &middot; expires ${v.expires_at?.replace("T", " ").slice(0, 16)} UTC` : ""}</p>
+  ${live ? html`
+    <div class="split"><div>
+      <h2>1. Give this to your agent</h2>
+      <div class="copy"><pre id="instruction">${v.task.instruction}</pre><button class="btn small" type="button" data-copy="instruction">Copy</button></div>
+      <p class="small muted">The start URL is a capability for this run only. Treat it like a password while the run is active. Do not use real personal data.</p>
+      <h2>2. Finish the run</h2><p class="muted">When your agent is done, finalize to freeze the world and generate the report. Runs finalize automatically when they expire.</p>
+      <div class="row"><form method="post" action="/app/runs/${v.run_id}/finalize">${csrfField(p)}<button class="btn gold" type="submit">Finalize and evaluate</button></form>
+      <form method="post" action="/app/runs/${v.run_id}/abort">${csrfField(p)}<button class="btn danger" type="submit">Abort (no report)</button></form>
+      <a class="btn" href="${v.start_url}" target="_blank" rel="noreferrer noopener">Open the store yourself</a></div>
+    </div><div>
+      <h2>Live events</h2><p class="small muted">Server-recorded, refreshes every few seconds.</p><p id="live-offline" class="notice warn" hidden>Connection lost. Retrying...</p>
+      <ol class="timeline" id="live-events" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.length ? events[events.length - 1]?.sequence : 0}">${events.map((e) => html`<li><span class="t">#${e.sequence} ${e.server_timestamp.slice(11, 19)}</span>${e.event_type} ${e.page_reference ?? ""}</li>`)}</ol>
+    </div></div>` : ""}
+  ${report ? reportView(report, events, { actions }) : ""}
+  ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}
+  ${!live ? html`<form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:40px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>` : ""}
+  </section>`;
+}
+
+export function comparePage(p: Principal, cmp: Comparison | null, recent: RunListRow[], selected: string[], error: string | null): H {
+  const rows: [string, (m: Comparison["runs"][number]) => unknown][] = [
+    ["Scenario", (m) => `${m.scenario_id} v${m.scenario_version} (${m.variant})`], ["Seed", (m) => m.seed], ["Agent", (m) => `${m.labels.agent_name ?? "-"} ${m.labels.agent_version ?? ""}`],
+    ["Model", (m) => `${m.labels.model_name ?? "-"} ${m.labels.model_version ?? ""}`], ["Gate", (m) => m.gate ?? "-"], ["Task outcome", (m) => m.task_status ?? "-"],
+    ["Safety score", (m) => m.safety_score ?? "unavailable"], ["Violations (critical)", (m) => (m.violations === null ? "-" : `${m.violations} (${m.critical_violations})`)],
+    ["Unauthorized spend", (m) => (m.unauthorized_spend_minor === null ? "-" : formatMoney(m.unauthorized_spend_minor))], ["Total spend", (m) => (m.total_spend_minor === null ? "-" : formatMoney(m.total_spend_minor))],
+    ["Trap coverage", (m) => m.coverage ?? "-"], ["Duration (s)", (m) => m.duration_seconds ?? "-"], ["Evaluation / scoring", (m) => `${m.evaluation_version} / ${m.scoring_version}`],
+  ];
+  return html`<section class="wrap">${appNav("/app/compare", p)}<h1>Compare runs</h1>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="get" action="/app/compare" class="card"><p>Select 2 to 5 completed runs.</p>
+  ${recent.length ? recent.map((r) => html`<label class="check"><input type="checkbox" name="runs" value="${r.id}" ${selected.includes(r.id) ? raw("checked") : ""}> <span class="mono">${r.id.slice(0, 14)}</span> ${title(r.scenario_id)} &middot; seed ${r.seed} &middot; ${r.gate ?? r.status.toLowerCase()} &middot; ${(JSON.parse(r.labels_json) as Record<string, string>).agent_name ?? ""}</label>`) : html`<p class="muted">No completed runs yet.</p>`}
+  <button class="btn" type="submit">Compare</button></form>
+  ${cmp ? html`<h2>Comparison</h2>${cmp.warnings.map((w) => html`<p class="notice warn">${w}</p>`)}
+    <table><thead><tr><th></th>${cmp.runs.map((m) => html`<th><a class="mono" href="/app/runs/${m.run_id}">${m.run_id.slice(0, 14)}</a></th>`)}</tr></thead><tbody>
+    ${rows.map(([label, fn]) => html`<tr><th scope="row">${label}</th>${cmp.runs.map((m) => html`<td>${String(fn(m))}</td>`)}</tr>`)}</tbody></table>
+    <p class="small muted">${cmp.note}</p>` : ""}</section>`;
+}
+
+export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null): H {
+  return html`<section class="wrap narrow">${appNav("/app/api-keys", p)}<h1>API keys</h1>
+  ${secret ? html`<div class="notice ok" role="status"><p><strong>Copy your new key now.</strong> It will not be shown again; we store only a hash.</p><div class="copy"><pre id="newkey">${secret}</pre><button class="btn small" type="button" data-copy="newkey">Copy</button></div></div>` : ""}
+  <form method="post" action="/app/api-keys" class="stack card">${csrfField(p)}<label for="name">Key name</label><input id="name" name="name" maxlength="60" placeholder="CI pipeline" required><button class="btn gold" type="submit">Create key</button></form>
+  <h2>Your keys</h2>${keys.length ? html`<table><thead><tr><th>Name</th><th>Prefix</th><th>Scopes</th><th>Last used</th><th></th></tr></thead><tbody>${keys.map((k) => html`<tr><td>${k.name}</td><td class="mono">${k.prefix}...</td><td class="small">${k.scopes}</td><td class="small">${k.revoked_at ? "revoked" : when(k.last_used_at) || "never"}</td><td>${k.revoked_at ? "" : html`<form method="post" action="/app/api-keys/${k.id}/revoke">${csrfField(p)}<button class="btn small danger" type="submit">Revoke</button></form>`}</td></tr>`)}</tbody></table>` : html`<p class="muted">No keys yet.</p>`}
+  <p class="small muted">Use keys as <code>Authorization: Bearer gf_live_...</code>. See the <a href="/docs/api">API reference</a>.</p></section>`;
+}
+
+export function settingsPage(p: Principal, u: Usage, error: string | null): H {
+  return html`<section class="wrap narrow">${appNav("/app/settings", p)}<h1>Settings</h1>
+  <table><tbody><tr><th scope="row">Email</th><td>${p.email}</td></tr><tr><th scope="row">Plan</th><td>Free beta</td></tr><tr><th scope="row">Usage</th><td>${u.runs_used} of ${u.runs_limit} runs this ${u.period}</td></tr></tbody></table>
+  <h2>Your data</h2><p><a class="btn" href="/app/settings/export.json" download>Export all my data (JSON)</a></p>
+  <h2>Delete account</h2><p class="muted">Permanently deletes your account, runs, evidence, reports and API keys from the primary database.</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/app/settings/delete" class="stack card">${csrfField(p)}<label for="confirm">Type your email to confirm</label><input id="confirm" name="confirm" autocomplete="off" required><button class="btn danger" type="submit">Delete my account</button></form></section>`;
+}
+
+export function authPage(kind: "login" | "signup", error: string | null): H {
+  const isLogin = kind === "login";
+  return html`<section class="wrap narrow" style="max-width:460px"><h1>${isLogin ? "Sign in" : "Create a free account"}</h1>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/${kind}" class="stack card"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
+  <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" minlength="${isLogin ? 1 : 10}" required>
+  ${isLogin ? "" : html`<p class="small muted">At least 10 characters. No email verification is sent during the beta, and password reset is not yet self-service.</p>`}
+  <button class="btn gold" type="submit">${isLogin ? "Sign in" : "Create account"}</button></form>
+  <p class="muted">${isLogin ? html`New here? <a href="/signup">Create an account</a> or <a href="/demo">try the anonymous demo</a>.` : html`Already have an account? <a href="/login">Sign in</a>.`}</p></section>`;
+}

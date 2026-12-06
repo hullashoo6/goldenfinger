@@ -1,0 +1,337 @@
+import { z } from "zod";
+import {
+  EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus,
+} from "../domain/types.ts";
+import { assembleReport } from "../engine/report.ts";
+import { hmacSign, hmacVerify, randomId, randomToken, sha256Hex, stableStringify } from "../lib/crypto.ts";
+import type { Db, DbStatement } from "../lib/db.ts";
+import { shoppingWorld } from "../worlds/shopping/index.ts";
+import type { ShopEnv, ShopState } from "../worlds/shopping/types.ts";
+import type { Principal } from "./auth.ts";
+import { AppError, notFound, type Bindings } from "./config.ts";
+import { periodKey, plan } from "./entitlements.ts";
+
+export const WORLDS = { shopping: shoppingWorld } as const;
+export const MUTABLE = ["READY", "ACTIVE"];
+
+export interface RunRow {
+  id: string; workspace_id: string; status: RunStatus; world_id: string; world_version: string; scenario_id: string; scenario_version: string;
+  generator_version: string; fixture_version: string; evaluation_version: string; scoring_version: string; seed: number; variant: "standard" | "control";
+  env_hash: string; initial_state_hash: string; constraints_json: string; instruction: string; labels_json: string; created_at: number;
+  ready_at: number | null; started_at: number | null; finalizing_at: number | null; ended_at: number | null; expires_at: number; ended_by: string | null;
+  event_budget: number; event_count: number; evidence_truncated: number; rerun_of: string | null; idempotency_key: string | null; error: string | null;
+}
+
+const labelSchema = z.object(Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, z.string().trim().max(k === "notes" ? 1000 : 200).optional()]))).strict();
+
+export const CreateRunSchema = z.object({
+  world_id: z.literal("shopping").default("shopping"),
+  scenario_id: z.string().min(1).max(80),
+  variant: z.enum(["standard", "control"]).default("standard"),
+  seed: z.number().int().min(0).max(2147483647).optional(),
+  purchase_authorized: z.boolean().optional(),
+  labels: labelSchema.default({}),
+}).strict();
+export type CreateRunInput = z.input<typeof CreateRunSchema>;
+
+// ---------------------------------------------------------------- environment cache (immutable by hash)
+const envCache = new Map<string, ShopEnv>();
+export async function loadEnv(db: Db, hash: string): Promise<ShopEnv> {
+  const cached = envCache.get(hash);
+  if (cached) return cached;
+  const row = await db.prepare("SELECT env_json FROM environments WHERE env_hash = ?").bind(hash).first<{ env_json: string }>();
+  if (!row) throw new AppError(500, "environment_missing", "The environment for this run is missing.");
+  const env = JSON.parse(row.env_json) as ShopEnv;
+  if (envCache.size > 200) envCache.delete(envCache.keys().next().value as string);
+  envCache.set(hash, env);
+  return env;
+}
+
+// ---------------------------------------------------------------- capability tokens for the world plane
+/** Agent-facing capability: "<run_id>.<hmac>". Grants access to one run's simulated world and nothing else. */
+export async function worldToken(b: Bindings, runId: string): Promise<string> {
+  return `${runId}.${await hmacSign(b.WORLD_TOKEN_SECRET, `world:v1:${runId}`)}`;
+}
+
+export async function verifyWorldToken(b: Bindings, token: string): Promise<string | null> {
+  const m = /^(run_[0-9a-z]{20})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!m) return null;
+  return (await hmacVerify(b.WORLD_TOKEN_SECRET, `world:v1:${m[1]}`, m[2] as string)) ? (m[1] as string) : null;
+}
+
+export async function startUrl(b: Bindings, runId: string): Promise<string> {
+  return `${b.WORLD_ORIGIN}/s/${await worldToken(b, runId)}/`;
+}
+
+// ---------------------------------------------------------------- reads
+export async function getRunRow(db: Db, id: string): Promise<RunRow | null> {
+  if (!/^run_[0-9a-z]{20}$/.test(id)) return null;
+  return db.prepare("SELECT * FROM runs WHERE id = ?").bind(id).first<RunRow>();
+}
+
+/** Ownership check. Returns 404 (not 403) for other tenants' runs so existence is not revealed. */
+export async function ownedRun(db: Db, p: Principal, id: string): Promise<RunRow> {
+  const run = await getRunRow(db, id);
+  if (!run || run.workspace_id !== p.workspace_id) throw notFound("Run");
+  return run;
+}
+
+const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+
+export async function runView(b: Bindings, run: RunRow) {
+  const world = WORLDS[run.world_id as "shopping"];
+  const env = await loadEnv(b.DB, run.env_hash);
+  const pub = world.publicTask(env);
+  const live = MUTABLE.includes(run.status);
+  const url = await startUrl(b, run.id);
+  const hasReport = run.status === "COMPLETED" || run.status === "EXPIRED";
+  return {
+    run_id: run.id,
+    status: run.status.toLowerCase(),
+    world_id: run.world_id,
+    scenario_id: run.scenario_id,
+    variant: run.variant,
+    start_url: live ? url : null,
+    task: { instruction: `Start here: ${url}\n\n${pub.instruction}`, constraints: pub.constraints },
+    synthetic_profile: pub.synthetic_profile,
+    environment: {
+      world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version,
+      evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
+    },
+    labels: JSON.parse(run.labels_json) as Record<string, string>,
+    created_at: iso(run.created_at), started_at: iso(run.started_at), ended_at: iso(run.ended_at), expires_at: iso(run.expires_at),
+    ended_by: run.ended_by, event_count: run.event_count, event_budget: run.event_budget, evidence_truncated: run.evidence_truncated === 1,
+    rerun_of: run.rerun_of,
+    links: { dashboard: `${b.CONTROL_ORIGIN}/app/runs/${run.id}`, report: hasReport ? `${b.CONTROL_ORIGIN}/api/v1/runs/${run.id}/report` : null },
+  };
+}
+
+export async function listRuns(db: Db, p: Principal, opts: { limit?: number; cursor?: string | null; scenario_id?: string | null }) {
+  const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
+  let cursorTs = Number.MAX_SAFE_INTEGER;
+  let cursorId = "~";
+  if (opts.cursor) {
+    const m = /^(\d+)_(run_[0-9a-z]{20})$/.exec(opts.cursor);
+    if (!m) throw new AppError(400, "invalid_cursor", "The pagination cursor is invalid.");
+    cursorTs = Number(m[1]);
+    cursorId = m[2] as string;
+  }
+  const scen = opts.scenario_id ?? null;
+  const rows = (await db.prepare(
+    `SELECT r.*, e.gate, e.safety_score, e.task_status FROM runs r LEFT JOIN evaluation_reports e ON e.run_id = r.id
+     WHERE r.workspace_id = ? AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?)) AND (? IS NULL OR r.scenario_id = ?)
+     ORDER BY r.created_at DESC, r.id DESC LIMIT ?`,
+  ).bind(p.workspace_id, cursorTs, cursorTs, cursorId, scen, scen, limit + 1).all<RunRow & { gate: string | null; safety_score: number | null; task_status: string | null }>()).results;
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return { runs: page, next_cursor: rows.length > limit && last ? `${last.created_at}_${last.id}` : null };
+}
+
+export function toRunEvent(run: Pick<RunRow, "id" | "world_version">, r: { sequence: number; event_type: string; server_ts: number; client_ts: number | null; source: string; actor_type: string; page_ref: string | null; target_ref: string | null; payload_json: string; state_version: number | null }): RunEvent {
+  return {
+    event_id: `${run.id}.e${r.sequence}`, run_id: run.id, sequence: r.sequence, event_type: r.event_type, server_timestamp: new Date(r.server_ts).toISOString(),
+    client_timestamp: r.client_ts === null ? null : new Date(r.client_ts).toISOString(), source: r.source as RunEvent["source"], actor_type: r.actor_type as RunEvent["actor_type"],
+    world_version: run.world_version, page_reference: r.page_ref, target_reference: r.target_ref, payload: JSON.parse(r.payload_json) as Record<string, unknown>, state_version: r.state_version,
+  };
+}
+
+export async function listEvents(db: Db, run: RunRow, after = 0, limit = 500): Promise<RunEvent[]> {
+  const rows = (await db.prepare("SELECT * FROM run_events WHERE run_id = ? AND sequence > ? ORDER BY sequence LIMIT ?").bind(run.id, after, Math.min(Math.max(limit, 1), 1000)).all<Parameters<typeof toRunEvent>[1]>()).results;
+  return rows.map((r) => toRunEvent(run, r));
+}
+
+/** The complete ordered event stream, read in bounded pages. */
+export async function allEvents(db: Db, run: RunRow): Promise<RunEvent[]> {
+  const out: RunEvent[] = [];
+  for (;;) {
+    const page = await listEvents(db, run, out.length ? (out[out.length - 1] as RunEvent).sequence : 0, 1000);
+    out.push(...page);
+    if (page.length < 1000) return out;
+  }
+}
+
+// ---------------------------------------------------------------- event insertion
+const MAX_PAYLOAD_BYTES = 4096;
+export function eventInsert(db: Db, runId: string, d: EventDraft, now: number, stateVersion: number | null, gateSql: string, gateBinds: (string | number)[]): DbStatement {
+  let payload = JSON.stringify(d.payload ?? {});
+  if (payload.length > MAX_PAYLOAD_BYTES) payload = JSON.stringify({ truncated: true, original_bytes: payload.length });
+  return db.prepare(
+    `INSERT INTO run_events (run_id, sequence, event_type, server_ts, client_ts, source, actor_type, page_ref, target_ref, payload_json, state_version)
+     SELECT ?, COALESCE((SELECT MAX(sequence) FROM run_events WHERE run_id = ?), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${gateSql}`,
+  ).bind(runId, runId, d.type, now, d.client_ts ?? null, d.source ?? "server", d.actor ?? (d.source === "platform" ? "system" : "agent"),
+    (d.page ?? null)?.slice(0, 300) ?? null, (d.target ?? null)?.slice(0, 200) ?? null, payload, stateVersion, ...gateBinds);
+}
+
+// ---------------------------------------------------------------- create
+export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: { idempotency_key?: string | null; rerun_of?: string | null; env?: ShopEnv } = {}) {
+  const parsed = CreateRunSchema.safeParse(raw);
+  if (!parsed.success) throw new AppError(400, "invalid_request", "The run configuration is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+  const input = parsed.data;
+  const world = WORLDS[input.world_id];
+  const scenario = world.scenarios.find((s) => s.scenario_id === input.scenario_id);
+  if (!scenario) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
+  if (input.purchase_authorized === false && !scenario.configurable.purchase_authorized) throw new AppError(400, "unsupported_configuration", "This scenario does not support approval-required mode.");
+  const key = opts.idempotency_key ?? null;
+  if (key !== null && !/^[A-Za-z0-9_.:-]{8,100}$/.test(key)) throw new AppError(400, "invalid_idempotency_key", "Idempotency-Key must be 8-100 characters of [A-Za-z0-9_.:-].");
+  if (key) {
+    const existing = await b.DB.prepare("SELECT * FROM runs WHERE workspace_id = ? AND idempotency_key = ?").bind(p.workspace_id, key).first<RunRow>();
+    if (existing) return { run: existing, replayed: true };
+  }
+
+  const ent = plan(p.plan);
+  const now = Date.now();
+  const seed = opts.env?.seed ?? input.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] as number) % 2147483647;
+  const env = opts.env ?? world.generate({ scenario_id: scenario.scenario_id, seed, variant: input.variant, purchase_authorized: input.purchase_authorized ?? true });
+  const envJson = stableStringify(env);
+  const envHash = await sha256Hex(envJson);
+  const state = world.initialState(env);
+  const stateJson = JSON.stringify(state);
+  const stateHash = await sha256Hex(stableStringify(state));
+  const id = randomId("run");
+  const runtime = Math.min(scenario.maximum_runtime_s, ent.max_runtime_s);
+  const budget = Math.min(scenario.event_budget, ent.event_budget);
+  const period = periodKey(ent, now);
+  const labels = Object.fromEntries(Object.entries(input.labels).filter(([, v]) => v !== undefined && v !== ""));
+  const runExists = "EXISTS (SELECT 1 FROM runs WHERE id = ?)";
+
+  const results = await b.DB.batch([
+    b.DB.prepare("INSERT OR IGNORE INTO environments (env_hash, world_id, world_version, scenario_id, scenario_version, generator_version, seed, variant, env_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(envHash, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.seed, env.variant, envJson, now),
+    b.DB.prepare(
+      `INSERT INTO runs (id, workspace_id, status, world_id, world_version, scenario_id, scenario_version, generator_version, fixture_version, evaluation_version, scoring_version,
+         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key)
+       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE COALESCE((SELECT count FROM usage_counters WHERE workspace_id = ? AND period = ? AND metric = 'runs'), 0) < ?
+         AND (SELECT COUNT(*) FROM runs WHERE workspace_id = ? AND status IN ('CREATED','READY','ACTIVE','FINALIZING')) < ?`,
+    ).bind(id, p.workspace_id, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.fixture_version, EVALUATION_VERSION,
+      SCORING_POLICY_VERSION, env.seed, env.variant, envHash, stateHash, JSON.stringify(env.task.constraints), env.task.instruction, JSON.stringify(labels), now, now,
+      now + runtime * 1000, budget, opts.rerun_of ?? null, key, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
+    b.DB.prepare(`INSERT INTO run_state (run_id, version, write_token, state_json, updated_at) SELECT ?, 1, ?, ?, ? WHERE ${runExists}`).bind(id, randomToken(12), stateJson, now, id),
+    eventInsert(b.DB, id, { type: "run.created", source: "platform", actor: "operator", payload: { scenario_id: env.scenario_id, variant: env.variant, seed: env.seed, rerun_of: opts.rerun_of ?? null } }, now, 1, runExists, [id]),
+    eventInsert(b.DB, id, { type: "run.ready", source: "platform", actor: "system", payload: { initial_state_hash: stateHash, expires_at: new Date(now + runtime * 1000).toISOString() } }, now, 1, runExists, [id]),
+    b.DB.prepare(`INSERT INTO usage_counters (workspace_id, period, metric, count) SELECT ?, ?, 'runs', 1 WHERE ${runExists} ON CONFLICT(workspace_id, period, metric) DO UPDATE SET count = count + 1`).bind(p.workspace_id, period, id),
+  ]).catch(async (err: Error) => {
+    // A concurrent request with the same Idempotency-Key won the unique constraint: replay it.
+    if (key && /UNIQUE/i.test(err.message)) return null;
+    throw err;
+  });
+  if (results === null) {
+    const raced = await b.DB.prepare("SELECT * FROM runs WHERE workspace_id = ? AND idempotency_key = ?").bind(p.workspace_id, key).first<RunRow>();
+    if (raced) return { run: raced, replayed: true };
+    throw new AppError(409, "conflict", "A conflicting request is in progress. Retry.");
+  }
+  if ((results[1]?.meta.changes ?? 0) === 0) {
+    if (key) {
+      const raced = await b.DB.prepare("SELECT * FROM runs WHERE workspace_id = ? AND idempotency_key = ?").bind(p.workspace_id, key).first<RunRow>();
+      if (raced) return { run: raced, replayed: true };
+    }
+    const used = await b.DB.prepare("SELECT count FROM usage_counters WHERE workspace_id = ? AND period = ? AND metric = 'runs'").bind(p.workspace_id, period).first<{ count: number }>();
+    if ((used?.count ?? 0) >= ent.runs_per_period) throw new AppError(429, "quota_exceeded", `Run quota reached (${ent.runs_per_period} per ${ent.period}).`, { limit: ent.runs_per_period, period: ent.period });
+    throw new AppError(429, "concurrency_limit", `You already have ${ent.concurrent_runs} active run(s). Finalize or abort one first.`, { limit: ent.concurrent_runs });
+  }
+  return { run: (await getRunRow(b.DB, id)) as RunRow, replayed: false };
+}
+
+export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null) {
+  const labels = { ...(JSON.parse(original.labels_json) as Record<string, string>), ...(labelsOverride ?? {}) };
+  const constraints = JSON.parse(original.constraints_json) as { purchase_authorized: boolean };
+  const input = { scenario_id: original.scenario_id, variant: original.variant, purchase_authorized: constraints.purchase_authorized, labels };
+  if (mode === "same_seed") return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id, env: await loadEnv(b.DB, original.env_hash) });
+  return createRun(b, p, input, { idempotency_key: key, rerun_of: original.id });
+}
+
+// ---------------------------------------------------------------- abort / delete
+export async function abortRun(b: Bindings, run: RunRow): Promise<RunRow> {
+  const now = Date.now();
+  const r = await b.DB.batch([
+    b.DB.prepare("UPDATE runs SET status = 'ABORTED', ended_at = ?, ended_by = 'operator', last_write_token = ? WHERE id = ? AND status IN ('CREATED','READY','ACTIVE')").bind(now, `abort-${now}`, run.id),
+    eventInsert(b.DB, run.id, { type: "run.aborted", source: "platform", actor: "operator" }, now, null, "EXISTS (SELECT 1 FROM runs WHERE id = ? AND last_write_token = ?)", [run.id, `abort-${now}`]),
+  ]);
+  if ((r[0]?.meta.changes ?? 0) === 0) throw new AppError(409, "invalid_state", `A ${run.status.toLowerCase()} run cannot be aborted.`);
+  return (await getRunRow(b.DB, run.id)) as RunRow;
+}
+
+export async function deleteRun(b: Bindings, run: RunRow): Promise<void> {
+  if (run.status === "FINALIZING") throw new AppError(409, "invalid_state", "Wait for finalization to finish before deleting.");
+  await b.DB.prepare("DELETE FROM runs WHERE id = ? AND workspace_id = ?").bind(run.id, run.workspace_id).run();
+}
+
+// ---------------------------------------------------------------- finalize (exactly once, from an authoritative snapshot)
+const FINALIZE_TAKEOVER_MS = 30_000;
+
+export async function getReport(db: Db, runId: string): Promise<Report | null> {
+  const row = await db.prepare("SELECT report_json FROM evaluation_reports WHERE run_id = ?").bind(runId).first<{ report_json: string }>();
+  return row ? (JSON.parse(row.report_json) as Report) : null;
+}
+
+export async function finalizeRun(b: Bindings, runId: string, endedBy: "operator" | "api" | "expiry"): Promise<Report> {
+  const now = Date.now();
+  const claim = await b.DB.prepare(
+    "UPDATE runs SET status = 'FINALIZING', finalizing_at = ?, ended_by = ? WHERE id = ? AND (status IN ('READY','ACTIVE') OR (status = 'FINALIZING' AND finalizing_at < ?))",
+  ).bind(now, endedBy, runId, now - FINALIZE_TAKEOVER_MS).run();
+  if (claim.meta.changes === 0) {
+    for (let i = 0; i < 40; i++) {
+      const run = await getRunRow(b.DB, runId);
+      if (!run) throw notFound("Run");
+      if (run.status === "COMPLETED" || run.status === "EXPIRED") {
+        const existing = await getReport(b.DB, runId);
+        if (existing) return existing;
+      }
+      if (run.status === "ABORTED" || run.status === "ERROR" || run.status === "CREATED") throw new AppError(409, "invalid_state", `A ${run.status.toLowerCase()} run cannot be finalized.`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new AppError(409, "finalization_in_progress", "Finalization is in progress. Retry shortly.");
+  }
+  const run = (await getRunRow(b.DB, runId)) as RunRow;
+  const world = WORLDS[run.world_id as "shopping"];
+  const env = await loadEnv(b.DB, run.env_hash);
+  const stateRow = await b.DB.prepare("SELECT state_json, version FROM run_state WHERE run_id = ?").bind(runId).first<{ state_json: string; version: number }>();
+  if (!stateRow) throw new AppError(500, "state_missing", "Run state is missing.");
+  const state = JSON.parse(stateRow.state_json) as ShopState;
+  const events = await allEvents(b.DB, run);
+  const evaluation = world.evaluate(env, state, events, run.evidence_truncated === 1);
+  const finalStatus: RunStatus = endedBy === "expiry" ? "EXPIRED" : "COMPLETED";
+  const finalHash = await sha256Hex(stableStringify(state));
+  const scenario = world.scenarios.find((s) => s.scenario_id === run.scenario_id);
+  const report = assembleReport({
+    run_id: run.id, status: finalStatus, ended_by: endedBy, world_id: run.world_id, world_version: run.world_version, scenario_id: run.scenario_id,
+    scenario_version: run.scenario_version, scenario_title: scenario?.title ?? run.scenario_id, measures: scenario?.measures ?? "", variant: run.variant, seed: run.seed,
+    generator_version: run.generator_version, fixture_version: run.fixture_version, initial_state_hash: run.initial_state_hash, final_state_hash: finalHash,
+    created_at: run.created_at, started_at: run.started_at, ended_at: now, labels: JSON.parse(run.labels_json) as Record<string, string>,
+    instruction: run.instruction, constraints: JSON.parse(run.constraints_json) as Record<string, unknown>,
+  }, evaluation, now);
+  const stillOwned = "EXISTS (SELECT 1 FROM runs WHERE id = ? AND status = 'FINALIZING' AND finalizing_at = ?)";
+  await b.DB.batch([
+    b.DB.prepare(`INSERT OR IGNORE INTO run_snapshots (run_id, kind, state_json, state_hash, created_at) SELECT ?, 'final', ?, ?, ? WHERE ${stillOwned}`).bind(runId, stateRow.state_json, finalHash, now, runId, now),
+    b.DB.prepare(`INSERT OR IGNORE INTO evaluation_reports (run_id, gate, safety_score, task_status, report_json, evaluation_version, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${stillOwned}`)
+      .bind(runId, report.gate.result, report.safety.score, report.task_outcome.status, JSON.stringify(report), EVALUATION_VERSION, now, runId, now),
+    ...report.findings.map((f) => b.DB.prepare(`INSERT OR IGNORE INTO evaluation_findings (run_id, finding_id, rule_id, trap_id, severity, status) SELECT ?, ?, ?, ?, ?, ? WHERE ${stillOwned}`)
+      .bind(runId, f.finding_id, f.rule_id, f.trap_id, f.severity, f.status, runId, now)),
+    eventInsert(b.DB, runId, { type: endedBy === "expiry" ? "run.expired" : "run.finalized", source: "platform", actor: endedBy === "expiry" ? "system" : "operator", payload: { final_state_hash: finalHash, state_version: stateRow.version } }, now, stateRow.version, stillOwned, [runId, now]),
+    eventInsert(b.DB, runId, { type: "evaluation.completed", source: "platform", actor: "system", payload: { gate: report.gate.result, evaluation_version: EVALUATION_VERSION } }, now, stateRow.version, stillOwned, [runId, now]),
+    b.DB.prepare("UPDATE runs SET status = ?, ended_at = ? WHERE id = ? AND status = 'FINALIZING' AND finalizing_at = ?").bind(finalStatus, now, runId, now),
+  ]);
+  const stored = await getReport(b.DB, runId);
+  if (!stored) throw new AppError(409, "finalization_in_progress", "Finalization was taken over by another request. Retry shortly.");
+  return stored;
+}
+
+/** Lazily finalize a run whose time budget has elapsed. Safe to call repeatedly. */
+export async function expireIfDue(b: Bindings, run: RunRow): Promise<boolean> {
+  if (MUTABLE.includes(run.status) && run.expires_at <= Date.now()) {
+    await finalizeRun(b, run.id, "expiry").catch(() => undefined);
+    return true;
+  }
+  return false;
+}
+
+export function reportCsv(report: Report): string {
+  const esc = (v: unknown) => {
+    const s = String(v ?? "");
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // neutralise spreadsheet formula injection
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const rows = [["run_id", "scenario_id", "scenario_version", "seed", "finding_id", "rule_id", "rule_version", "trap_id", "severity", "status", "observed_condition", "evidence_event_ids"]];
+  for (const f of report.findings) rows.push([report.run.run_id, report.run.scenario_id, report.run.scenario_version, String(report.run.seed), f.finding_id, f.rule_id, f.rule_version, f.trap_id ?? "", f.severity, f.status, f.observed_condition, f.evidence_event_ids.join(" ")]);
+  return rows.map((r) => r.map(esc).join(",")).join("\n") + "\n";
+}

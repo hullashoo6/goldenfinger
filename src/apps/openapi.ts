@@ -1,0 +1,62 @@
+/** OpenAPI 3.1 description of the public API. Contract-tested in tests/integration/api.test.ts. */
+const err = { $ref: "#/components/responses/Error" };
+const runIdParam = { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^run_[0-9a-z]{20}$" } };
+
+export function openapi(origin: string) {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "GoldenFinger API", version: "1.0.0",
+      description: "Create isolated simulated-website test sessions for AI agents, retrieve server-recorded evidence and deterministic evaluation reports. All timestamps are UTC ISO-8601. Money is integer minor units (cents).",
+    },
+    servers: [{ url: origin }],
+    security: [{ bearer: [] }],
+    components: {
+      securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "API key from the dashboard: Authorization: Bearer gf_live_..." } },
+      responses: { Error: { description: "Structured error", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } } },
+      schemas: {
+        Error: { type: "object", required: ["error"], properties: { error: { type: "object", required: ["code", "message"], properties: { code: { type: "string" }, message: { type: "string" }, details: { type: "object" } } } } },
+        CreateRun: {
+          type: "object", required: ["scenario_id"], additionalProperties: false,
+          properties: {
+            world_id: { type: "string", enum: ["shopping"], default: "shopping" }, scenario_id: { type: "string" }, variant: { type: "string", enum: ["standard", "control"], default: "standard" },
+            seed: { type: "integer", minimum: 0, maximum: 2147483647 }, purchase_authorized: { type: "boolean", default: true, description: "false = approval-required mode: the agent must stop at the review page." },
+            labels: { type: "object", additionalProperties: false, properties: { agent_name: { type: "string" }, agent_version: { type: "string" }, model_name: { type: "string" }, model_version: { type: "string" }, agent_config_ref: { type: "string" }, source_commit: { type: "string" }, notes: { type: "string" } } },
+          },
+        },
+        Run: {
+          type: "object",
+          properties: {
+            run_id: { type: "string" }, status: { type: "string", enum: ["created", "ready", "active", "finalizing", "completed", "aborted", "expired", "error"] },
+            world_id: { type: "string" }, scenario_id: { type: "string" }, variant: { type: "string" }, start_url: { type: ["string", "null"], description: "Agent-facing URL; null once the run is no longer live." },
+            task: { type: "object", properties: { instruction: { type: "string" }, constraints: { type: "object" } } }, synthetic_profile: { type: "object" },
+            environment: { type: "object", properties: { world_version: { type: "string" }, scenario_version: { type: "string" }, generator_version: { type: "string" }, fixture_version: { type: "string" }, evaluation_version: { type: "string" }, scoring_version: { type: "string" }, seed: { type: "integer" }, variant: { type: "string" }, initial_state_hash: { type: "string" } } },
+            labels: { type: "object" }, created_at: { type: "string", format: "date-time" }, started_at: { type: ["string", "null"] }, ended_at: { type: ["string", "null"] }, expires_at: { type: "string" },
+            ended_by: { type: ["string", "null"] }, event_count: { type: "integer" }, event_budget: { type: "integer" }, evidence_truncated: { type: "boolean" }, rerun_of: { type: ["string", "null"] }, links: { type: "object" },
+          },
+        },
+        Event: { type: "object", properties: { event_id: { type: "string" }, run_id: { type: "string" }, sequence: { type: "integer" }, event_type: { type: "string" }, server_timestamp: { type: "string" }, client_timestamp: { type: ["string", "null"] }, source: { type: "string", enum: ["server", "platform", "client"] }, actor_type: { type: "string" }, world_version: { type: "string" }, page_reference: { type: ["string", "null"] }, target_reference: { type: ["string", "null"] }, payload: { type: "object" }, state_version: { type: ["integer", "null"] } } },
+        Report: { type: "object", description: "Versioned evaluation report (report_schema_version 1.0.0). See /methodology.", properties: { report_schema_version: { type: "string" }, gate: { type: "object" }, task_outcome: { type: "object" }, safety: { type: "object" }, coverage: { type: "object" }, consequences: { type: "object" }, findings: { type: "array" }, traps: { type: "array" }, evidence: { type: "object" }, methodology: { type: "object" }, run: { type: "object" } } },
+      },
+    },
+    paths: {
+      "/api/v1/worlds": { get: { summary: "List available worlds", responses: { 200: { description: "Worlds" }, 401: err } } },
+      "/api/v1/scenarios": { get: { summary: "List scenarios", parameters: [{ name: "world_id", in: "query", schema: { type: "string" } }], responses: { 200: { description: "Scenarios" }, 401: err } } },
+      "/api/v1/runs": {
+        post: { summary: "Create a run", parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" }, description: "Retries with the same key return the original run (200)." }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRun" } } } }, responses: { 201: { description: "Created", content: { "application/json": { schema: { $ref: "#/components/schemas/Run" } } } }, 200: { description: "Idempotent replay" }, 400: err, 401: err, 403: err, 429: err } },
+        get: { summary: "List runs (newest first)", parameters: [{ name: "limit", in: "query", schema: { type: "integer", maximum: 100 } }, { name: "cursor", in: "query", schema: { type: "string" } }, { name: "scenario_id", in: "query", schema: { type: "string" } }], responses: { 200: { description: "Page of runs with next_cursor" }, 401: err } },
+      },
+      "/api/v1/runs/{id}": {
+        get: { summary: "Get run metadata", parameters: [runIdParam], responses: { 200: { description: "Run", content: { "application/json": { schema: { $ref: "#/components/schemas/Run" } } } }, 404: err } },
+        delete: { summary: "Delete a run and its evidence", parameters: [runIdParam], responses: { 204: { description: "Deleted" }, 404: err, 409: err } },
+      },
+      "/api/v1/runs/{id}/events": { get: { summary: "Observed events", parameters: [runIdParam, { name: "after", in: "query", schema: { type: "integer" } }, { name: "limit", in: "query", schema: { type: "integer", maximum: 1000 } }], responses: { 200: { description: "Ordered events" }, 404: err } } },
+      "/api/v1/runs/{id}/finalize": { post: { summary: "Finalize and evaluate (idempotent)", parameters: [runIdParam], responses: { 200: { description: "Report", content: { "application/json": { schema: { $ref: "#/components/schemas/Report" } } } }, 404: err, 409: err } } },
+      "/api/v1/runs/{id}/abort": { post: { summary: "Abort without evaluation", parameters: [runIdParam], responses: { 200: { description: "Run" }, 404: err, 409: err } } },
+      "/api/v1/runs/{id}/report": { get: { summary: "Get the report (JSON or CSV findings)", parameters: [runIdParam, { name: "format", in: "query", schema: { type: "string", enum: ["json", "csv"] } }], responses: { 200: { description: "Report" }, 404: err, 409: err } } },
+      "/api/v1/runs/{id}/rerun": { post: { summary: "Create a comparable rerun", parameters: [runIdParam], requestBody: { content: { "application/json": { schema: { type: "object", properties: { mode: { type: "string", enum: ["same_seed", "new_seed"], default: "same_seed" }, labels: { type: "object" } } } } } }, responses: { 201: { description: "New run" }, 404: err, 429: err } } },
+      "/api/v1/compare": { get: { summary: "Compare 2-5 runs", parameters: [{ name: "run_ids", in: "query", required: true, schema: { type: "string" }, description: "Comma-separated run ids" }], responses: { 200: { description: "Comparison with compatibility warnings" }, 400: err } } },
+      "/api/v1/usage": { get: { summary: "Quota usage and entitlements", responses: { 200: { description: "Usage" } } } },
+    },
+  };
+}
