@@ -8,7 +8,11 @@
 - Two hostnames on different origins, for example `goldenfinger.example.com` (control) and `world.goldenfinger-sim.example` (world). Using a *separate registrable domain* for the world is strongest; distinct `*.workers.dev` names also work.
 - Node.js 22.13+ and this repository with `npm ci --include=dev`.
 
-## Steps
+## Current state (2026-12-06)
+
+Already done in the owner's account: wrangler is signed in, the D1 database `goldenfinger` exists (id `105564a0-0f17-43bc-bce6-fe24322ad267`, set in both configs) and migration `0001_init.sql` is applied. Remaining: steps 2, 3, the two `wrangler deploy` commands in step 4, and steps 6-7. On first deploy, wrangler prints each worker's `https://<name>.<your-subdomain>.workers.dev` URL; put those into `CONTROL_ORIGIN` / `WORLD_ORIGIN` in both files and deploy both again.
+
+## Steps (from scratch)
 
 ```bash
 npx wrangler login                                   # opens a browser to authorize wrangler

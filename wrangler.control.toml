@@ -10,7 +10,7 @@ workers_dev = true
 [[d1_databases]]
 binding = "DB"
 database_name = "goldenfinger"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "105564a0-0f17-43bc-bce6-fe24322ad267"
 migrations_dir = "migrations"
 
 [vars]

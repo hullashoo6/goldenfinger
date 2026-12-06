@@ -31,8 +31,8 @@ Nothing currently fails. Seven genuine defects found by the tests were fixed (li
 ## 5. What remains unverified
 
 - Behaviour of real AI agents (all automated tests use scripted, non-AI shoppers).
-- Remote Cloudflare D1/Workers in production (only local workerd + local D1 verified).
-- The GitHub Actions CI run on GitHub's runners (first run triggered by this push; check the Actions tab).
+- Remote Cloudflare Workers in production (only local workerd + local D1 verified). The remote D1 database exists and is migrated; the workers are not deployed.
+- CI on GitHub's runners: **verified** (run 47658008824 succeeded in 1m30s: typecheck, policy checks, docs sync, all tests, mutation testing, Playwright, Workers bundles).
 - Safari and Firefox; manual screen-reader use; external security review; human review of the store's realism and of the site's visual design.
 
 ## 6. Infrastructure requirements
@@ -45,11 +45,11 @@ See [DECISIONS.md](DECISIONS.md). Most consequential: server-rendered HTML inste
 
 ## 8. Remaining release blockers (owner actions)
 
-1. **Deployment approval and setup** (Cloudflare account, D1, domains with the world on a separate origin, `WORLD_TOKEN_SECRET`). Guide: [deployment-guide.md](docs/deployment/deployment-guide.md).
+1. **Finish deployment.** Done 2026-12-06: D1 database `goldenfinger` created in the owner's Cloudflare account (free plan, APAC) and migrated; `database_id` set in both wrangler configs. Remaining: set `WORLD_TOKEN_SECRET`, set the two origins, run the two `wrangler deploy` commands, then `npm run smoke`. The assistant's deploy command was stopped by its own safety check, so the owner runs these steps. Guide: [deployment-guide.md](docs/deployment/deployment-guide.md).
 2. **Legal text review**: Privacy and Terms pages are drafts describing implemented behaviour.
 3. **License choice** for the public repository and SDKs (currently none: all rights reserved).
 4. **Email provider decision** (no verification or password reset in v1).
-5. **Real AI-agent acceptance**: run at least one real browser/computer-use agent across several scenarios and record model, configuration, seed and outcomes.
+5. **Real AI-agent acceptance**: run at least one real browser/computer-use agent across several scenarios and record model, configuration, seed and outcomes. An attempt with the locally installed Claude Code failed immediately with "Credit balance is too low" (no credit was bought). Harness ready: `node scripts/agent-acceptance.ts <scenario...>`; see [agent-acceptance](docs/evidence/agent-acceptance/README.md).
 6. **Trademark check** for "GoldenFinger" and the fictional store and partner names.
 7. **Pricing decision**: paid plans are defined as unavailable entitlements; no prices are shown.
 
