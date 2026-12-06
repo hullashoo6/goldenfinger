@@ -2,6 +2,17 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
+## 0.4.0 (2026-12-06, deployed)
+
+- Catalogue lists only Gauntlet missions; the 22 earlier scenarios are retired (kept for history, reruns and regression).
+- Mission trap observability with lifecycle (shown, provisionally selected, corrected, committed); delegated clauses shown as delegated. Evaluation 1.4.0.
+- Offline pre-validated instances (criteria 1.1.0: solvable, counterfactuals enforced, no fixed baseline passes, stratified by structure) with development / calibration / held-out splits (migration 0003).
+- Suites (Endurance) with pass^k and Wilson intervals; Arena cross-agent comparison with agent registry, identical-environment verification, matched matrix, audited exclusions, CSV/JSON export (migration 0004).
+- Perfect Kitchen 1.2.0: per-instance compatibility graphs and structural signatures; structural diversity metric and report.
+- Lifecycle mission The Replacement Order 1.0.0: account history, returns and pending refunds, mid-checkout sell-out, card decline and unclear payment, final-state verification.
+- Delegated and conversational instruction styles; clarifications in the authorization ledger (migration 0005).
+- HANDOFF.md for continuing work across sessions.
+
 ## 0.3.0 (2026-12-06, deployed)
 
 - **Instruction styles and interaction protocols** as independent run dimensions (explicit/natural; autonomous/interactive/approval-gated), persisted per run (migration 0002) and shown in reports. Natural instructions state goal, item, quantity and budget without scenario warnings; the dashboard and demo default to them.
