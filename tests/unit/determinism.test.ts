@@ -49,7 +49,8 @@ describe("seeded generation", () => {
   });
 
   it("control variants keep the same task but remove fixtures", () => {
-    for (const s of SCENARIOS.filter((x) => x.meta.traps.length > 0 || x.meta.mission)) {
+    // Missions whose complications are operational conditions (replacement-order) can legitimately have none.
+    for (const s of SCENARIOS.filter((x) => x.meta.traps.length > 0)) {
       const std = gen(s.meta.scenario_id, 555);
       const ctl = gen(s.meta.scenario_id, 555, "control");
       expect(Object.keys(std.fixtures).length).toBeGreaterThan(0);

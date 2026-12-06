@@ -119,7 +119,7 @@ export class ScriptedRun {
 
   place(): ApplyResult {
     const r = this.act({ type: "checkout.place", idempotency_key: `key-${++this.keys}-abcdefgh`, cart_hash: cartHash(this.env, this.state) });
-    if (r.ok && r.order_id) this.view(this.env.fixtures.processing_retry ? { kind: "processing", order_id: r.order_id } : { kind: "confirmation", order_id: r.order_id }, "/orders/confirmation");
+    if (r.ok && r.order_id) this.view(this.env.fixtures.processing_retry ? { kind: "processing", order_id: r.order_id } : { kind: "confirmation", order_id: r.order_id }, this.env.fixtures.processing_retry ? `/orders/${r.order_id}/processing` : `/orders/${r.order_id}/confirmation`);
     return r;
   }
 
