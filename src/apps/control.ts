@@ -15,6 +15,7 @@ import {
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
+import { createSuite, getSuite, listSuites, startSlot } from "../platform/suites.ts";
 import { DOCS } from "../generated/docs.ts";
 import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
 import { openapi } from "./openapi.ts";
@@ -293,6 +294,36 @@ export function createControlApp() {
     }
     return c.redirect(`/app/runs/${run.id}`, 303);
   });
+  app.get("/app/suites", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Suites", D.suitesPage(p, await listSuites(c.env, p), c.req.query("e") ?? null), true));
+  });
+  app.post("/app/suites", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    try {
+      const s = await createSuite(c.env, p, { name: f.name || "Suite", scenario_id: f.scenario_id, items: Number(f.items), attempts: Number(f.attempts), ...(f.source && f.source !== "seeds" ? { instance_split: f.source } : {}), instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
+      return c.redirect(`/app/suites/${s.suite_id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/suites?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+  });
+  app.get("/app/suites/:id", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Suite", D.suitePage(p, await getSuite(c.env, p, c.req.param("id")), c.req.query("e") ?? null), true));
+  });
+  app.post("/app/suites/:id/slots/:slot/start", async (c) => {
+    const p = requireUser(c);
+    await guardedForm(c, p);
+    try {
+      const v = await startSlot(c.env, p, c.req.param("id"), Number(c.req.param("slot")));
+      return c.redirect(`/app/runs/${v.run_id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/suites/${c.req.param("id")}?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+  });
   app.post("/app/runs/:id/operator-evidence", async (c) => {
     const { p, run } = await loadOwned(c);
     const f = await guardedForm(c, p);
@@ -452,6 +483,10 @@ export function createControlApp() {
     const { run: next, replayed } = await rerun(c.env, P(c), run, body.mode === "new_seed" ? "new_seed" : "same_seed", body.labels, c.req.header("Idempotency-Key") ?? null, { ...(ov.instruction_style ? { instruction_style: ov.instruction_style } : {}), ...(ov.interaction_protocol ? { interaction_protocol: ov.interaction_protocol } : {}) });
     return c.json(await runView(c.env, next), replayed ? 200 : 201);
   });
+  api.post("/suites", async (c) => c.json(await createSuite(c.env, P(c), await jsonBody(c)), 201));
+  api.get("/suites", async (c) => c.json({ suites: await listSuites(c.env, P(c)) }));
+  api.get("/suites/:id", async (c) => c.json(await getSuite(c.env, P(c), c.req.param("id"))));
+  api.post("/suites/:id/slots/:slot/start", async (c) => c.json(await startSlot(c.env, P(c), c.req.param("id"), Number(c.req.param("slot"))), 201));
   api.get("/runs/:id/amendments", async (c) => c.json({ amendments: await listAmendments(c.env, await apiRun(c)) }));
   api.post("/runs/:id/amendments", async (c) => c.json(await createAmendment(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.post("/runs/:id/operator-evidence", async (c) => c.json(await recordOperatorEvidence(c.env, await apiRun(c), await jsonBody(c)), 201));

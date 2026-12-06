@@ -13,6 +13,7 @@ export const BASE_FIELDS = ["first_name", "last_name", "email", "phone", "addres
 export interface BuildCtx {
   seed: number;
   instruction_style: "explicit" | "natural";
+  search_budget?: number;
   /** The environment under construction (store date, shipping, services, promo, profile). */
   env: ShopEnv;
   trapsEnabled: boolean;
@@ -182,6 +183,8 @@ export interface GenerateOptions {
   trap_specs: TrapSpec[];
   instruction_style?: "explicit" | "natural";
   difficulty?: string;
+  /** Mission instance search budget; larger only in the offline instance pipeline. */
+  search_budget?: number;
 }
 
 export function generateShopEnv(o: GenerateOptions): ShopEnv {
@@ -206,6 +209,7 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
   const ctx: BuildCtx = {
     seed: o.seed,
     instruction_style: o.instruction_style ?? "explicit",
+    ...(o.search_budget ? { search_budget: o.search_budget } : {}),
     env,
     trapsEnabled: o.variant === "standard",
     rng: (label) => rngFor(o.seed, "scenario", o.scenario_id, label),

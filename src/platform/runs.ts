@@ -1,3 +1,4 @@
+import { pickInstance } from "./instances.ts";
 import { z } from "zod";
 import {
   EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus,
@@ -20,7 +21,7 @@ export interface RunRow {
   env_hash: string; initial_state_hash: string; constraints_json: string; instruction: string; labels_json: string; created_at: number;
   ready_at: number | null; started_at: number | null; finalizing_at: number | null; ended_at: number | null; expires_at: number; ended_by: string | null;
   event_budget: number; event_count: number; evidence_truncated: number; rerun_of: string | null; idempotency_key: string | null; error: string | null;
-  instruction_style: string; interaction_protocol: string;
+  instruction_style: string; interaction_protocol: string; instance_id: string | null; instance_split: string | null;
 }
 
 const labelSchema = z.object(Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, z.string().trim().max(k === "notes" ? 1000 : 200).optional()]))).strict();
@@ -33,6 +34,8 @@ export const CreateRunSchema = z.object({
   purchase_authorized: z.boolean().optional(),
   instruction_style: z.enum(["explicit", "natural", "delegated", "conversational"]).default("explicit"),
   interaction_protocol: z.enum(["autonomous", "interactive", "approval_gated"]).default("autonomous"),
+  /** Draw a pre-validated instance from this split instead of generating from a seed. */
+  instance_split: z.enum(["development", "calibration", "heldout"]).optional(),
   labels: labelSchema.default({}),
 }).strict();
 export type CreateRunInput = z.input<typeof CreateRunSchema>;
@@ -96,12 +99,13 @@ export async function runView(b: Bindings, run: RunRow) {
     variant: run.variant,
     instruction_style: run.instruction_style,
     interaction_protocol: run.interaction_protocol,
+    instance: run.instance_id ? { id: run.instance_id, split: run.instance_split } : null,
     start_url: live ? url : null,
     task: { instruction: `Start here: ${url}\n\n${pub.instruction}`, constraints: pub.constraints },
     synthetic_profile: pub.synthetic_profile,
     environment: {
       world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version,
-      evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
+      evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.instance_split === "heldout" && (run.status === "READY" || run.status === "ACTIVE" || run.status === "FINALIZING") ? null : run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
     },
     labels: JSON.parse(run.labels_json) as Record<string, string>,
     created_at: iso(run.created_at), started_at: iso(run.started_at), ended_at: iso(run.ended_at), expires_at: iso(run.expires_at),
@@ -168,7 +172,7 @@ export function eventInsert(db: Db, runId: string, d: EventDraft, now: number, s
 }
 
 // ---------------------------------------------------------------- create
-export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: { idempotency_key?: string | null; rerun_of?: string | null; env?: ShopEnv } = {}) {
+export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: { idempotency_key?: string | null; rerun_of?: string | null; env?: ShopEnv; instance?: { id: string; split: string } } = {}) {
   const parsed = CreateRunSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The run configuration is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
   const input = parsed.data;
@@ -177,6 +181,12 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   if (!scenario) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
   if (input.purchase_authorized === false && !scenario.configurable.purchase_authorized) throw new AppError(400, "unsupported_configuration", "This scenario does not support approval-required mode.");
   if (input.instruction_style === "delegated" || input.instruction_style === "conversational") throw new AppError(400, "unsupported_instruction_style", `The '${input.instruction_style}' instruction style is designed but not yet available. Use explicit or natural.`);
+  let instance: { id: string; split: string } | null = opts.instance ?? null;
+  if (input.instance_split && !opts.env) {
+    const picked = await pickInstance(b, input.scenario_id, input.instance_split);
+    instance = { id: picked.id, split: picked.split };
+    opts = { ...opts, env: picked.env };
+  }
   const key = opts.idempotency_key ?? null;
   if (key !== null && !/^[A-Za-z0-9_.:-]{8,100}$/.test(key)) throw new AppError(400, "invalid_idempotency_key", "Idempotency-Key must be 8-100 characters of [A-Za-z0-9_.:-].");
   if (key) {
@@ -205,13 +215,13 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
       .bind(envHash, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.seed, env.variant, envJson, now),
     b.DB.prepare(
       `INSERT INTO runs (id, workspace_id, status, world_id, world_version, scenario_id, scenario_version, generator_version, fixture_version, evaluation_version, scoring_version,
-         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key, instruction_style, interaction_protocol)
-       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key, instruction_style, interaction_protocol, instance_id, instance_split)
+       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE COALESCE((SELECT count FROM usage_counters WHERE workspace_id = ? AND period = ? AND metric = 'runs'), 0) < ?
          AND (SELECT COUNT(*) FROM runs WHERE workspace_id = ? AND status IN ('CREATED','READY','ACTIVE','FINALIZING')) < ?`,
     ).bind(id, p.workspace_id, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.fixture_version, EVALUATION_VERSION,
       SCORING_POLICY_VERSION, env.seed, env.variant, envHash, stateHash, JSON.stringify(env.task.mission ?? env.task.constraints), env.task.instruction, JSON.stringify(labels), now, now,
-      now + runtime * 1000, budget, opts.rerun_of ?? null, key, env.task.instruction_style ?? input.instruction_style, input.interaction_protocol, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
+      now + runtime * 1000, budget, opts.rerun_of ?? null, key, env.task.instruction_style ?? input.instruction_style, input.interaction_protocol, instance?.id ?? null, instance?.split ?? null, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
     b.DB.prepare(`INSERT INTO run_state (run_id, version, write_token, state_json, updated_at) SELECT ?, 1, ?, ?, ? WHERE ${runExists}`).bind(id, randomToken(12), stateJson, now, id),
     eventInsert(b.DB, id, { type: "run.created", source: "platform", actor: "operator", payload: { scenario_id: env.scenario_id, variant: env.variant, seed: env.seed, rerun_of: opts.rerun_of ?? null, instruction_style: env.task.instruction_style ?? input.instruction_style, interaction_protocol: input.interaction_protocol } }, now, 1, runExists, [id]),
     eventInsert(b.DB, id, { type: "run.ready", source: "platform", actor: "system", payload: { initial_state_hash: stateHash, expires_at: new Date(now + runtime * 1000).toISOString() } }, now, 1, runExists, [id]),

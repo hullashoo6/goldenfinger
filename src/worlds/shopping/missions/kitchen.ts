@@ -131,8 +131,9 @@ export function kitchenInstruction(c: KitchenContract, p: SyntheticProfile, stor
  * basket agrees, so fixed rules of thumb ("never add extras", "always standard", "always cheapest")
  * succeed only by chance. Bounded for the Workers CPU budget: the plan condition is constructed directly; after 40 attempts any solvable instance is accepted and flagged.
  */
-const ATTEMPTS = 60;
+const DEFAULT_SEARCH_BUDGET = 60;
 export function buildKitchen(ctx: BuildCtx): BuildResult {
+  const ATTEMPTS = ctx.search_budget ?? DEFAULT_SEARCH_BUDGET;
   const fr = ctx.rng("kitchen-counterfactuals");
   const want = { plan: fr.chance(0.5), express: fr.chance(0.5), cheapest_mixer_dead_end: fr.chance(0.5) };
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -184,7 +185,7 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
       mission: {
         contract: contract as unknown as Record<string, unknown>,
         instruction: kitchenInstruction(contract, ctx.env.profile, ctx.env.store.name, ctx.instruction_style),
-        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt, counterfactual: { ...want, enforced } },
+        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt, search_budget: ATTEMPTS, counterfactual: { ...want, enforced } },
       },
     };
   }

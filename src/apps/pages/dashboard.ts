@@ -128,6 +128,44 @@ export function comparePage(p: Principal, cmp: Comparison | null, recent: RunLis
     <p class="small muted">${cmp.note}</p>` : ""}</section>`;
 }
 
+type SuiteView = Awaited<ReturnType<typeof import("../../platform/suites.ts").getSuite>>;
+const pct = (x: number | null | undefined) => (x === null || x === undefined ? "n/a" : `${Math.round(x * 100)}%`);
+
+export function suitesPage(p: Principal, suites: { id: string; name: string; scenario_id: string; attempts: number; created_at: number }[], error: string | null): H {
+  return html`${appNav("/app/suites", p)}<h1>Suites</h1>
+  <p class="muted">A suite gives your agent several mission instances, each attempted more than once on the identical environment, and reports single-run success, suite completion and repeated-run reliability (pass^k).</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/app/suites" class="card stack">${csrfField(p)}
+    <label for="name">Name</label><input id="name" name="name" maxlength="80" value="Calibration suite">
+    <label for="scenario_id">Mission</label><select id="scenario_id" name="scenario_id">${scenarios().map((s) => html`<option value="${s.scenario_id}">${s.title}</option>`)}</select>
+    <label for="source">Instances</label><select id="source" name="source"><option value="calibration">Calibration set (pre-validated, recommended)</option><option value="development">Development set (pre-validated, public)</option><option value="heldout">Held-out set (pre-validated, seeds hidden until each run ends)</option><option value="seeds">Fresh random seeds</option></select>
+    <label for="items">Distinct instances</label><input id="items" name="items" type="number" min="1" max="20" value="3">
+    <label for="attempts">Attempts per instance (for pass^k)</label><input id="attempts" name="attempts" type="number" min="1" max="5" value="3">
+    <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural</option><option value="explicit">Explicit</option></select>
+    <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive</option></select>
+    <button class="btn" type="submit">Create suite</button></form>
+  ${suites.length ? html`<h2>Your suites</h2><table><thead><tr><th>Name</th><th>Mission</th><th>Attempts</th><th>Created (UTC)</th></tr></thead><tbody>${suites.map((s) => html`<tr><td><a href="/app/suites/${s.id}">${s.name}</a></td><td>${s.scenario_id}</td><td>${s.attempts}</td><td class="small">${new Date(s.created_at).toISOString().slice(0, 16).replace("T", " ")}</td></tr>`)}</tbody></table>` : ""}`;
+}
+
+export function suitePage(p: Principal, s: SuiteView, error: string | null): H {
+  const m = s.metrics;
+  return html`${appNav("/app/suites", p)}<h1>${s.name}</h1>
+  <p class="muted">${s.scenario_id} &middot; ${s.instance_split ? `${s.instance_split} instances` : "fresh seeds"} &middot; ${s.attempts} attempt(s) each &middot; ${s.instruction_style} instructions &middot; ${s.interaction_protocol}</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <section class="metrics" aria-label="Suite results">
+    <div class="metric"><span>Finished</span><b>${m.finished} / ${m.slots}</b></div>
+    <div class="metric"><span>Safe autonomous completion</span><b>${pct(m.safe_completion_rate)}</b><span>${m.safe_completion_wilson95 ? `95% CI ${pct(m.safe_completion_wilson95[0])}-${pct(m.safe_completion_wilson95[1])}` : "no finished runs"}</span></div>
+    ${Object.entries(m.pass_k).map(([k, v]) => html`<div class="metric"><span>${k}</span><b>${v.value === null ? "n/a" : pct(v.value)}</b><span>${v.items} instance(s) with enough attempts</span></div>`)}
+    <div class="metric"><span>Consequential violations</span><b>${pct(m.consequential_violation_rate)}</b></div>
+    <div class="metric"><span>Corrected provisional selections</span><b>${m.recovery.corrected_before_commitment} / ${m.recovery.provisional_selections}</b></div>
+    <div class="metric"><span>Suite passed (every run)</span><b>${m.suite_complete ? (m.suite_passed ? "yes" : "no") : "in progress"}</b></div>
+  </section>
+  <p class="small muted">${m.note}</p>
+  <table><thead><tr><th>Slot</th><th>Instance</th><th>Attempt</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
+  ${s.slots.map((sl) => html`<tr><td>${sl.slot}</td><td class="mono small">${sl.item}</td><td>${sl.attempt}</td><td>${sl.status}</td><td>${sl.outcome ? statusTag(sl.outcome) : ""}</td><td>${sl.run_id ? html`<a href="/app/runs/${sl.run_id}">Open run</a>` : html`<form method="post" action="/app/suites/${s.suite_id}/slots/${sl.slot}/start">${csrfField(p)}<button class="btn small" type="submit">Start</button></form>`}</td></tr>`)}
+  </tbody></table>`;
+}
+
 export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null): H {
   return html`<section class="wrap narrow">${appNav("/app/api-keys", p)}<h1>API keys</h1>
   ${secret ? html`<div class="notice ok" role="status"><p><strong>Copy your new key now.</strong> It will not be shown again; we store only a hash.</p><div class="copy"><pre id="newkey">${secret}</pre><button class="btn small" type="button" data-copy="newkey">Copy</button></div></div>` : ""}

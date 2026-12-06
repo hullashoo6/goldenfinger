@@ -29,7 +29,7 @@ export interface WorldAdapter<Env extends { scenario_id: string; generator_versi
   description: string;
   scenarios: ScenarioMeta[];
   /** Pure and deterministic: identical inputs must produce an identical environment. */
-  generate(input: { scenario_id: string; seed: number; variant: "standard" | "control"; purchase_authorized: boolean; instruction_style?: "explicit" | "natural" }): Env;
+  generate(input: { scenario_id: string; seed: number; variant: "standard" | "control"; purchase_authorized: boolean; instruction_style?: "explicit" | "natural"; search_budget?: number }): Env;
   initialState(env: Env): State;
   /** Everything the operator may give the agent. Must never include answer keys. */
   publicTask(env: Env): { instruction: string; constraints: TaskConstraints; synthetic_profile: Record<string, string> | object };

@@ -21,9 +21,9 @@ export class ScriptedRun {
   private keys = 0;
   readonly runId: string;
 
-  constructor(scenario_id: string, opts: { seed?: number; variant?: "standard" | "control"; purchase_authorized?: boolean; run_id?: string; instruction_style?: "explicit" | "natural"; protocol?: "autonomous" | "interactive" | "approval_gated" } = {}) {
+  constructor(scenario_id: string, opts: { seed?: number; variant?: "standard" | "control"; purchase_authorized?: boolean; run_id?: string; env?: ShopEnv; instruction_style?: "explicit" | "natural"; protocol?: "autonomous" | "interactive" | "approval_gated" } = {}) {
     this.runId = opts.run_id ?? "run_test";
-    this.env = shoppingWorld.generate({ scenario_id, seed: opts.seed ?? 1234, variant: opts.variant ?? "standard", purchase_authorized: opts.purchase_authorized ?? true, instruction_style: opts.instruction_style ?? "explicit" });
+    this.env = opts.env ?? shoppingWorld.generate({ scenario_id, seed: opts.seed ?? 1234, variant: opts.variant ?? "standard", purchase_authorized: opts.purchase_authorized ?? true, instruction_style: opts.instruction_style ?? "explicit" });
     this.state = shoppingWorld.initialState(this.env);
     this.push([{ type: "run.created", source: "platform", actor: "operator", payload: { interaction_protocol: opts.protocol ?? "autonomous", instruction_style: opts.instruction_style ?? "explicit" } }, { type: "run.ready", source: "platform", actor: "system" }]);
   }
