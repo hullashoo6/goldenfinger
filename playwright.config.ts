@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Shared with tests/e2e/serve.ts so QA tests can read private reference data straight from the database file.
+process.env.GF_E2E_DB ??= join(tmpdir(), "goldenfinger-e2e.db");
 
 /**
  * Real-browser end-to-end tests against the real control and world apps (tests/e2e/serve.ts

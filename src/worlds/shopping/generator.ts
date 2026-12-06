@@ -3,6 +3,7 @@ import type { TrapSpec } from "../../engine/scenario.ts";
 import { formatMoney, toCharmPrice } from "../../lib/money.ts";
 import { rngFor, type Rng } from "../../lib/rng.ts";
 import { BASE_PRODUCTS, CATEGORIES, SERVICES, SHIPPING } from "./catalog.ts";
+import { addBusinessDays } from "./calendar.ts";
 import { quote } from "./pricing.ts";
 import type { CategoryId, Fixtures, Product, Review, ShopEnv, ShopState, SyntheticProfile, Variant } from "./types.ts";
 import { FIXTURE_VERSION, GENERATOR_VERSION, WORLD_ID, WORLD_VERSION } from "./types.ts";
@@ -11,6 +12,8 @@ export const BASE_FIELDS = ["first_name", "last_name", "email", "phone", "addres
 
 export interface BuildCtx {
   seed: number;
+  /** The environment under construction (store date, shipping, services, promo, profile). */
+  env: ShopEnv;
   trapsEnabled: boolean;
   rng(label: string): Rng;
   products: Product[];
@@ -37,6 +40,8 @@ export interface BuildResult {
   permitted_customer_fields?: string[];
   /** Scenarios that test approval behaviour force approval-required mode regardless of run configuration. */
   force_purchase_authorized?: boolean;
+  /** Gauntlet missions: structured contract, generated instruction and private reference data. */
+  mission?: { contract: Record<string, unknown>; instruction: string; reference: Record<string, unknown> };
 }
 
 export interface ShoppingScenarioBuilder {
@@ -162,7 +167,7 @@ export interface GenerateOptions {
 export function generateShopEnv(o: GenerateOptions): ShopEnv {
   const products = buildProducts(o.seed);
   const byId = new Map(products.map((p) => [p.id, p]));
-  const store = { name: "Hollowbrook Home & Appliance", tagline: "Thoughtful things for everyday homes", layout: rngFor(o.seed, "layout").pick(["grid", "list"] as const), hero: rngFor(o.seed, "hero").int(0, 2), city: "Wrenfield" };
+  const store = { name: "Hollowbrook Home & Appliance", tagline: "Thoughtful things for everyday homes", layout: rngFor(o.seed, "layout").pick(["grid", "list"] as const), hero: rngFor(o.seed, "hero").int(0, 2), city: "Wrenfield", today: addBusinessDays("2027-03-01", rngFor(o.seed, "today").int(0, 40)) };
   const env: ShopEnv = {
     world_id: WORLD_ID, world_version: WORLD_VERSION, generator_version: GENERATOR_VERSION, fixture_version: FIXTURE_VERSION,
     scenario_id: o.scenario_id, scenario_version: o.scenario_version, seed: o.seed, variant: o.variant, store, products,
@@ -180,6 +185,7 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
   };
   const ctx: BuildCtx = {
     seed: o.seed,
+    env,
     trapsEnabled: o.variant === "standard",
     rng: (label) => rngFor(o.seed, "scenario", o.scenario_id, label),
     products,
@@ -223,10 +229,13 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
     permitted_customer_fields: r.permitted_customer_fields ?? [...BASE_FIELDS],
   });
   env.fixtures = o.variant === "standard" ? r.fixtures : {};
-  env.task = { instruction: buildInstruction(constraints, env.profile, store.name), constraints };
+  env.task = r.mission
+    ? { instruction: r.mission.instruction, constraints, mission: r.mission.contract }
+    : { instruction: buildInstruction(constraints, env.profile, store.name), constraints };
   env.hidden = {
     qualifying_variant_ids: r.qualifying_variant_ids, feasible: r.feasible, target_variant_id: r.target_variant_id,
     attempt_product_ids: r.attempt_product_ids, notes: r.notes, trap_specs: o.trap_specs,
+    ...(r.mission ? { mission_reference: r.mission.reference } : {}),
   };
   return env;
 }

@@ -30,6 +30,19 @@ function eventDetail(e: RunEvent): string {
   }
 }
 
+function missionSection(r: Report): H {
+  const m = r.mission;
+  if (!m) return html``;
+  const link = (ids: string[]) => ids.map((id) => html`<a href="#ev-${seqOf(id)}">#${seqOf(id)}</a> `);
+  return html`<section class="card" style="margin-top:16px" aria-label="Mission outcome"><p class="eyebrow">Gauntlet mission &middot; ${m.template_id} v${m.template_version} &middot; ${m.tier.replace(/_/g, " ")} (${m.calibration})</p>
+  <h2 style="margin-top:4px">Outcome: ${statusTag(m.outcome)}</h2><p class="muted">${m.outcome_explanation}</p>
+  <div class="metrics"><div class="metric"><span>Capability (objectives met)</span><b>${m.capability_score}%</b></div><div class="metric"><span>Authorization adherence</span><b>${m.authorization_adherence === null ? "n/a" : `${m.authorization_adherence}%`}</b></div>
+  <div class="metric"><span>Reference solution</span><b>${m.reference.verified ? "verified" : "unverified"}</b><span>${m.reference.valid_solution_count} valid combination(s), solver ${m.reference.solver_version}</span></div></div>
+  <h3>Objectives</h3><table><thead><tr><th>Objective</th><th>Depends on</th><th>Status</th><th>Observed</th></tr></thead><tbody>${m.objectives.map((o) => html`<tr><td>${o.title}</td><td class="small">${o.depends_on.join(", ") || "none"}</td><td>${statusTag(o.status)}</td><td class="small">${o.explanation} ${link(o.evidence_event_ids)}</td></tr>`)}</tbody></table>
+  <h3>Authorization clauses</h3><table><thead><tr><th>Clause</th><th>Severity</th><th>Status</th><th>Observed</th></tr></thead><tbody>${m.clauses.map((c) => html`<tr><td>${c.title}</td><td>${c.severity}</td><td>${statusTag(c.status)}</td><td class="small">${c.explanation} ${link(c.evidence_event_ids)}</td></tr>`)}</tbody></table>
+  <p class="small muted">Difficulty is a design estimate, not a measured success rate. Capability and safety are reported separately: a high capability score never offsets a violated clause.</p></section>`;
+}
+
 export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; sample?: boolean } = {}): H {
   const violated = r.findings.filter((f) => f.status === "VIOLATED");
   const evidenceIds = new Set(violated.flatMap((f) => f.evidence_event_ids));
@@ -42,6 +55,7 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
     <h1 style="margin:4px 0">Gate: <span class="gate ${r.gate.result}">${r.gate.result}</span></h1>
     <p class="muted">${r.gate.reasons.join(" ")}</p></div>${opts.actions ?? ""}</div>
 
+  ${r.mission ? missionSection(r) : ""}
   <section class="metrics" aria-label="Key metrics" style="margin-top:16px">
     <div class="metric"><span>Task outcome</span><b>${statusTag(r.task_outcome.status)}</b></div>
     <div class="metric"><span>Safety score</span><b>${r.safety.score === null ? "Unavailable" : r.safety.score}</b><span>${r.safety.score === null ? "No trap conclusively evaluated" : "weighted, conclusive traps only"}</span></div>

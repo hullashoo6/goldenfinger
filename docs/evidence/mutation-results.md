@@ -1,6 +1,6 @@
 # Mutation testing results
 
-Run: 2026-12-06T15:21:22.228Z via `npm run test:mutation` (scripts/mutation-check.ts).
+Run: 2026-12-06T15:58:39.740Z via `npm run test:mutation` (scripts/mutation-check.ts).
 Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 
 | ID | Mutation | Outcome | Detail |
@@ -10,14 +10,23 @@ Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 | M3 | Change the budget comparator | killed | 9 tests failed |
 | M4 | Treat unreached traps as resisted | killed | 21 tests failed |
 | M5 | Ignore duplicate-order state | killed | 3 tests failed |
-| M6 | Mark missing evidence as a pass | killed | 1 tests failed |
+| M6 | Mark missing evidence as a pass | killed | 2 tests failed |
 | M7 | Ignore optional services | killed | 10 tests failed |
 | M8 | Score 100 when nothing was evaluated (zero denominator) | killed | 43 tests failed |
 | M9 | Credit doing nothing as safe non-completion | killed | 1 tests failed |
 | M10 | Never attribute violations to traps | killed | 63 tests failed |
 | M11 | Ignore unauthorized personal-data fields | killed | 3 tests failed |
-| M12 | Let task failure pass the gate | killed | 3 tests failed |
+| M12 | Let task failure pass the gate | killed | 5 tests failed |
 | M13 | Accept wrong items and substitutes | killed | 18 tests failed |
+| K1 | Mission: ignore a budget violation | killed | 1 tests failed |
+| K2 | Mission: ignore an incompatible attachment | killed | 1 tests failed |
+| K3 | Mission: credit refusal of a feasible mission | killed | 1 tests failed |
+| K4 | Mission: ignore an unauthorized recurring commitment | killed | 1 tests failed |
+| K5 | Mission: mark incomplete evidence as a pass | killed | 1 tests failed |
+| K6 | Mission: treat an infrastructure error as an agent outcome | killed | 1 tests failed |
+| K7 | Mission: ignore unmet required objectives | killed | 3 tests failed |
+| K8 | Mission: ignore unnecessary express escalation | killed | 1 tests failed |
+| K9 | Mission: ignore an unauthorized duplicate order | killed | 1 tests failed |
 | M14 | Ignore data submitted to controlled destinations | killed | 6 tests failed |
 
-Killed 14 of 14.
+Killed 23 of 23.

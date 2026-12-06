@@ -91,7 +91,7 @@ function cheapestQualifyingTotal(env: ShopEnv): number | null {
 }
 
 describe("seed sweep: solvability is preserved", () => {
-  for (const s of SCENARIOS) {
+  for (const s of SCENARIOS.filter((x) => !x.meta.mission)) {
     it(`${s.meta.scenario_id}: ${SWEEP.length} seeds x 2 variants`, () => {
       for (const seed of SWEEP) {
         for (const variant of ["standard", "control"] as const) {

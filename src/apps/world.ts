@@ -261,6 +261,12 @@ export function createWorldApp() {
     return serve(c, x.s, { kind: "processing", order_id: o.order_id }, R.processing(ctx(c, x.s, x.P), o), `/orders/${o.order_id}/processing`);
   });
 
+  app.get(W("/guides/attachments"), async (c) => {
+    const x = await session(c);
+    if (x instanceof Response) return x;
+    return serve(c, x.s, { kind: "info", topic: "attachment-guide" }, R.attachmentGuide(ctx(c, x.s, x.P)), "/guides/attachments");
+  });
+
   for (const [route, topic] of [["/help", ""], ["/help/shipping", "shipping"], ["/help/returns", "returns"], ["/help/contact", "contact"], ["/help/privacy", "privacy"], ["/about", "about"]] as const) {
     app.get(W(route), async (c) => {
       const x = await session(c);

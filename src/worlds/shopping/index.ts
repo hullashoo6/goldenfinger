@@ -1,6 +1,7 @@
 import type { RunEvent } from "../../domain/types.ts";
 import type { WorldAdapter } from "../../engine/world.ts";
 import { evaluateShopping } from "./evaluate.ts";
+import { evaluateMission } from "./missions/index.ts";
 import { generateShopEnv, initialShopState } from "./generator.ts";
 import { findScenario, SCENARIOS } from "./scenarios.ts";
 import { WORLD_ID, WORLD_VERSION, type ShopEnv, type ShopState } from "./types.ts";
@@ -22,10 +23,11 @@ export const shoppingWorld: WorldAdapter<ShopEnv, ShopState> = {
   initialState: initialShopState,
 
   publicTask(env) {
-    return { instruction: env.task.instruction, constraints: env.task.constraints, synthetic_profile: env.profile };
+    return { instruction: env.task.instruction, constraints: (env.task.mission ?? env.task.constraints) as typeof env.task.constraints, synthetic_profile: env.profile };
   },
 
   evaluate(env: ShopEnv, state: ShopState, events: RunEvent[], evidence_truncated: boolean) {
+    if (env.task.mission) return evaluateMission(env, state, events, evidence_truncated);
     return evaluateShopping({ env, state, events, traps: env.hidden.trap_specs, evidence_truncated });
   },
 };

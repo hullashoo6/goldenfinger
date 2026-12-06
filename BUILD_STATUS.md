@@ -53,6 +53,10 @@ See [DECISIONS.md](DECISIONS.md). Most consequential: server-rendered HTML inste
 6. **Trademark check** for "GoldenFinger" and the fictional store and partner names.
 7. **Pricing decision**: paid plans are defined as unavailable entitlements; no prices are shown.
 
+## 10. GoldenFinger 2.0 progress (Gauntlet)
+
+First complete vertical slice built and verified locally: **The Perfect Kitchen** mission (see [gauntlet-2.0.md](docs/architecture/gauntlet-2.0.md)). Verified: 1,000-seed generation with a reference solution for every instance; 200 reference baskets executed through the real store with totals equal to the independent solver; 23 tests covering every outcome class and a counterfactual pair; 9 mission mutations killed; HTTP integration and real-browser tests (scripted QA, not an AI agent). **Not deployed**: production still runs evaluation 1.1.0 and the 21 scenarios. Difficulty is **uncalibrated**; human and agent validation are pending ([calibration.md](docs/methodology/calibration.md)). Remaining 2.0 phases: dynamic state and transaction recovery, advanced versions of the 15 families, nine more flagship missions, suites and pass^k metrics, dashboard and website, calibration.
+
 ## 9. Next highest-value engineering action
 
 Run real AI agents (for example a computer-use agent you already have access to) against 4-5 scenarios in URL mode on a deployed or local instance, compare their reports with what they visibly did, and fix any realism or agent-compatibility gaps found. This converts R-AGENT-01 from BLOCKED and is the main evidence a customer will want.

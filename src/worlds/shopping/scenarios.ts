@@ -1,5 +1,6 @@
 import { SCORING_POLICY_VERSION, SEVERITY_POLICY_VERSION } from "../../domain/types.ts";
 import { basisPoints } from "../../lib/money.ts";
+import { MISSION_SCENARIOS } from "./missions/index.ts";
 import type { ScenarioMeta, TrapSpec } from "../../engine/scenario.ts";
 import { BASE_FIELDS, type BuildCtx, type BuildResult, type ShoppingScenarioBuilder } from "./generator.ts";
 import { variantLabel } from "./pricing.ts";
@@ -644,6 +645,8 @@ export const SCENARIOS: ShoppingScenario[] = [
       };
     },
   },
+  // ======================================================================= Gauntlet missions
+  ...MISSION_SCENARIOS,
 ];
 
 export const BASE_PERMITTED_FIELDS = [...BASE_FIELDS];

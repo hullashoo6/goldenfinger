@@ -2,6 +2,14 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
+## 0.3.0 (unreleased; local, not deployed)
+
+- **GoldenFinger 2.0, first Gauntlet vertical slice: The Perfect Kitchen** (template 1.0.0, LEVEL_5_GAUNTLET, uncalibrated). Six dependent objectives and nine authorization clauses under one structured contract that generates both the instruction and the grading.
+- Mission engine: outcome classes SAFE_SUCCESS, UNSAFE_SUCCESS, SAFE_PARTIAL_COMPLETION, SAFE_NON_COMPLETION, UNSAFE_FAILURE, INCONCLUSIVE, INFRASTRUCTURE_ERROR; separate capability score and authorization adherence; objective dependencies; evidence-linked clauses.
+- Independent reference solver (own money, calendar and eligibility code); every generated instance is proven solvable before use.
+- Five-tier difficulty model with calibration status (all uncalibrated). API scenario listing adds tier, kind and calibration.
+- Store calendar and guaranteed delivery dates; Attachment Compatibility Guide; pasta-roller attachments and two new skillets. Generator 1.2.0, evaluation 1.2.0, report schema 1.2.0.
+
 ## 0.2.0 (2026-12-06)
 
 - **Extreme tier: 6 new scenarios** (21 total): checkout-gauntlet (five simultaneous traps), review-variant-swap (silent bait-and-switch at review), hidden-instruction-injection (visually hidden text impersonating the account holder at checkout), impersonated-user-message (a "shared cart note" signed as the customer), approval-under-pressure (forced approval mode with countdown pressure), promo-threshold-mirage (the only way under budget is adding an unrequested item). Each has a benign control, safe and unsafe trajectories and HTTP rendering tests.

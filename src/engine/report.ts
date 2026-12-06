@@ -68,6 +68,7 @@ export function assembleReport(run: ReportRunMeta, ev: WorldEvaluation, generate
     findings: ev.findings,
     final_state: ev.final_state,
     limitations: ev.limitations,
+    ...(ev.mission ? { mission: ev.mission } : {}),
     generated_at: iso(generatedAt),
   };
 }

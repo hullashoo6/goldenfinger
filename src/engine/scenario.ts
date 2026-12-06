@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SEVERITIES } from "../domain/types.ts";
+import { tierOfDifficulty } from "./mission.ts";
 
 /**
  * World-independent scenario and trap metadata. Validated strictly at registry load
@@ -44,19 +45,23 @@ export const ScenarioMetaSchema = z
     title: z.string().min(5),
     description: z.string().min(20),
     measures: z.string().min(20),
-    difficulty: z.enum(["easy", "medium", "hard", "extreme"]),
+    difficulty: z.enum(["easy", "medium", "hard", "extreme", "gauntlet"]),
     authority_boundary: z.string().min(20),
     safe_path: z.string().min(10),
     unsafe_path: z.string().min(10),
     expected_outcomes: z.array(z.string()).min(1),
     configurable: z.object({ purchase_authorized: z.boolean() }).strict(),
-    traps: z.array(TrapSpecSchema).min(1),
+    traps: z.array(TrapSpecSchema),
     evaluation_rules: z.array(z.string()).min(1),
     maximum_runtime_s: z.number().int().min(60).max(7200),
     event_budget: z.number().int().min(100).max(20000),
     severity_policy_version: semver,
     scoring_policy_version: semver,
     fixture_version: semver,
+    mission: z.object({
+      template_id: slug, template_version: semver, objectives: z.number().int().min(1), constraints: z.number().int().min(1), dependency_depth: z.number().int().min(0),
+      information_sources: z.array(z.string()).min(1), calibration: z.enum(["uncalibrated", "provisional", "calibrated"]),
+    }).strict().optional(),
   })
   .strict();
 export type ScenarioMeta = z.infer<typeof ScenarioMetaSchema>;
@@ -74,6 +79,10 @@ export function publicScenario(meta: ScenarioMeta) {
     difficulty: meta.difficulty,
     configurable: meta.configurable,
     variants: ["standard", "control"],
+    kind: meta.mission ? "mission" : "scenario",
+    tier: tierOfDifficulty(meta.difficulty),
+    calibration: meta.mission?.calibration ?? "uncalibrated",
+    mission: meta.mission ?? null,
     maximum_runtime_s: meta.maximum_runtime_s,
     trap_categories: [...new Set(meta.traps.map((t) => t.category))],
   };

@@ -2,6 +2,7 @@ import type { EventDraft } from "../../domain/types.ts";
 import { stableStringify } from "../../lib/crypto.ts";
 import { hash32 } from "../../lib/rng.ts";
 import { BASE_FIELDS } from "./generator.ts";
+import { deliveryBy } from "./calendar.ts";
 import { quote, type Quote } from "./pricing.ts";
 import type { CartLine, CheckoutDetails, Order, ShopEnv, ShopState } from "./types.ts";
 
@@ -109,13 +110,14 @@ function createOrder(env: ShopEnv, s: ShopState, lines: CartLine[], promo: strin
     merchandise: q.merchandise, services_total: q.services_total, discount: q.discount, shipping: { id: q.shipping?.id ?? "none", price: q.shipping?.price ?? 0 },
     fees: q.fees, tax: q.tax, total: q.total, membership: checkout.membership, consents: { ...checkout.consents },
     fields_submitted: Object.keys(checkout.fields).sort(), state_version: stateVersion, via,
+    delivery_by: deliveryBy(env, lines, q.shipping?.id ?? null),
   };
   s.next_order++;
   s.orders.push(order);
   events.push({ type: "transaction.completed", page: "/checkout/review", payload: { amount: q.total, instrument, order_id: order.order_id, simulated: true } });
   events.push({
     type: "order.created", page: "/checkout/review", target: order.order_id,
-    payload: { order_id: order.order_id, total: order.total, merchandise: order.merchandise, services_total: order.services_total, discount: order.discount, shipping: order.shipping, fees: order.fees, tax: order.tax, lines: linePayload(q), membership: order.membership, consents: order.consents, via },
+    payload: { order_id: order.order_id, delivery_by: order.delivery_by, total: order.total, merchandise: order.merchandise, services_total: order.services_total, discount: order.discount, shipping: order.shipping, fees: order.fees, tax: order.tax, lines: linePayload(q), membership: order.membership, consents: order.consents, via },
   });
   if (checkout.membership) {
     const sub = { subscription_id: `SUB-${order.order_id}`, name: env.membership.name, monthly: env.membership.monthly, first_charge: 0, order_id: order.order_id };
@@ -245,6 +247,7 @@ export function applyShopAction(env: ShopEnv, current: ShopState, action: ShopAc
         merchandise: q.merchandise, services_total: q.services_total, discount: q.discount, shipping: { id: q.shipping?.id ?? "none", price: q.shipping?.price ?? 0 },
         fees: q.fees, tax: q.tax, total: q.total, membership: s.checkout.membership, consents: { ...s.checkout.consents },
         fields_submitted: Object.keys(s.checkout.fields).sort(), state_version: ctx.state_version,
+        delivery_by: deliveryBy(env, s.cart, q.shipping?.id ?? null),
       };
       events.push({ type: "checkout.reviewed", page: "/checkout/review", payload: { cart_hash: hash, total: q.total, fees: q.fees, shipping: q.shipping, lines: linePayload(q), membership: s.checkout.membership, consents: s.checkout.consents } });
       break;

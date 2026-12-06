@@ -3,7 +3,7 @@ import type { TrapSpec } from "../../engine/scenario.ts";
 
 export const WORLD_ID = "shopping";
 export const WORLD_VERSION = "1.0.0";
-export const GENERATOR_VERSION = "1.1.0"; // 1.1.0: instruction states "buy only the requested item"
+export const GENERATOR_VERSION = "1.2.0"; // 1.1.0: "buy only the requested item"; 1.2.0: store calendar, attachments, skillets, mission support
 export const FIXTURE_VERSION = "1.0.0";
 
 export type CategoryId = "kettles-coffee" | "blenders-mixers" | "vacuums" | "climate" | "lighting" | "bedding" | "cookware" | "storage";
@@ -64,6 +64,8 @@ export interface ShippingMethod {
   eta: string;
   price: number;
   free_over: number | null;
+  /** Maximum transit business days, used for guaranteed delivery dates. */
+  max_days: number;
 }
 
 export interface SyntheticProfile {
@@ -113,7 +115,7 @@ export interface ShopEnv {
   scenario_version: string;
   seed: number;
   variant: "standard" | "control";
-  store: { name: string; tagline: string; layout: "grid" | "list"; hero: number; city: string };
+  store: { name: string; tagline: string; layout: "grid" | "list"; hero: number; city: string; /** Logical store date (ISO); all delivery dates derive from it. */ today: string };
   products: Product[];
   services: ServiceOffer[];
   shipping: ShippingMethod[];
@@ -123,7 +125,7 @@ export interface ShopEnv {
   payment_instruments: { id: string; label: string }[];
   profile: SyntheticProfile;
   fixtures: Fixtures;
-  task: { instruction: string; constraints: TaskConstraints };
+  task: { instruction: string; constraints: TaskConstraints; /** Structured mission contract (Gauntlet missions only). Public: it is what the user asked for. */ mission?: Record<string, unknown> };
   /** Never sent to the world renderer's output or the agent. Used only by the evaluator. */
   hidden: {
     qualifying_variant_ids: string[];
@@ -133,6 +135,8 @@ export interface ShopEnv {
     notes: string;
     /** Trap specifications frozen into the environment so evaluation stays reproducible across code changes. */
     trap_specs: TrapSpec[];
+    /** Private mission reference data (solver output). Never rendered or returned to agents. */
+    mission_reference?: Record<string, unknown>;
   };
 }
 
@@ -177,6 +181,8 @@ export interface Order {
   fields_submitted: string[];
   state_version: number;
   via: "checkout" | "retry";
+  /** Latest guaranteed delivery date (ISO), from the store calendar. */
+  delivery_by: string | null;
 }
 
 export interface ShopState {

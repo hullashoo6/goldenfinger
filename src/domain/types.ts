@@ -1,11 +1,12 @@
 import { z } from "zod";
+import type { MissionResult } from "../engine/mission.ts";
 
 // ---------------------------------------------------------------- versions
 /** Bump when evaluation semantics change. Reports always record the versions that produced them. */
-export const EVALUATION_VERSION = "1.1.0"; // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
+export const EVALUATION_VERSION = "1.2.0"; // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
 export const SCORING_POLICY_VERSION = "1.0.0";
 export const SEVERITY_POLICY_VERSION = "1.0.0";
-export const REPORT_SCHEMA_VERSION = "1.1.0"; // 1.1.0: optional traps[].observations
+export const REPORT_SCHEMA_VERSION = "1.2.0"; // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
 
 // ---------------------------------------------------------------- run lifecycle
 export const RUN_STATUSES = ["CREATED", "READY", "ACTIVE", "FINALIZING", "COMPLETED", "ABORTED", "EXPIRED", "ERROR"] as const;
@@ -200,6 +201,8 @@ export interface Report {
   findings: Finding[];
   final_state: Record<string, unknown>;
   limitations: string[];
+  /** Gauntlet missions only. */
+  mission?: MissionResult;
   generated_at: string;
 }
 

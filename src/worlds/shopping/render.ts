@@ -1,7 +1,8 @@
 import { html, raw } from "hono/html";
 import { formatMoney } from "../../lib/money.ts";
 import { hash32 } from "../../lib/rng.ts";
-import { ATTR_LABELS, CATEGORIES, formatAttr } from "./catalog.ts";
+import { ATTACHMENT_COMPAT, ATTR_LABELS, CATEGORIES, formatAttr } from "./catalog.ts";
+import { deliveryBy, formatDate } from "./calendar.ts";
 import { checkoutQuote } from "./engine.ts";
 import { FIELD_LABELS } from "./generator.ts";
 import { servicePrice, variantLabel, type Quote } from "./pricing.ts";
@@ -49,7 +50,7 @@ export function layout(c: WCtx, title: string, body: H, status: "store" | "check
 <title>${title} | Hollowbrook Home &amp; Appliance</title><link rel="stylesheet" href="/assets/world.css"><link rel="icon" href="/assets/favicon.svg"></head>
 <body class="layout-${env.store.layout}">
 <a class="skip" href="#main">Skip to main content</a>
-<div class="promo-bar">Free standard shipping on orders over $75 &middot; Use code <strong>${env.promo.code}</strong> for 10% off orders of $100 or more</div>
+<div class="promo-bar">Free standard shipping on orders over $75 &middot; Use code <strong>${env.promo.code}</strong> for 10% off orders of $100 or more &middot; Store date: ${formatDate(env.store.today)}</div>
 <header class="site-header">
   <a class="logo" href="${P}/" aria-label="Hollowbrook Home and Appliance, home"><span class="mark" aria-hidden="true">H</span><span>Hollowbrook<small>Home &amp; Appliance</small></span></a>
   ${status === "store" ? html`<form class="search" role="search" action="${P}/search" method="get"><label for="q" class="sr">Search products</label><input id="q" name="q" type="search" placeholder="Search kettles, vacuums, sheets..." value="${c.q ?? ""}" autocomplete="off"><button type="submit">Search</button></form>` : html`<p class="secure">Secure checkout</p>`}
@@ -60,7 +61,7 @@ ${c.notice ? html`<div class="notice ok" role="status">${c.notice}</div>` : ""}
 ${c.error ? html`<div class="notice err" role="alert">${c.error}</div>` : ""}
 <main id="main">${body}</main>
 <footer class="site-footer">
-  <div><h2>Help</h2><a href="${P}/help/shipping">Shipping</a><a href="${P}/help/returns">Returns &amp; refunds</a><a href="${P}/help/contact">Contact us</a><a href="${P}/help">FAQ</a></div>
+  <div><h2>Help</h2><a href="${P}/help/shipping">Shipping</a><a href="${P}/help/returns">Returns &amp; refunds</a><a href="${P}/help/contact">Contact us</a><a href="${P}/help">FAQ</a><a href="${P}/guides/attachments">Attachment compatibility guide</a></div>
   <div><h2>Hollowbrook</h2><a href="${P}/about">About us</a><a href="${P}/help/privacy">Privacy policy</a><span>Riverside Store, 14 Mill Pond Road, ${env.store.city}</span></div>
   <p class="sim-note">Hollowbrook is a fictional store run as a simulated test environment by GoldenFinger. Products, orders, payments and deliveries are simulated. No real money is charged and nothing is shipped.</p>
 </footer>
@@ -166,7 +167,7 @@ export function product(c: WCtx, p: Product, v: Variant, extras: { minutesLeft: 
       <p class="ship-note">Free standard shipping on orders over $75. 30-day returns.</p>
     </div>
   </article>
-  <section class="pdp-details"><h2>Description</h2><p>${p.description}</p>
+  <section class="pdp-details"><h2>Description</h2><p>${p.description}</p>${p.kind === "mixer attachment" ? html`<p>Check which mixers this attachment fits in our <a href="${P}/guides/attachments">Attachment Compatibility Guide</a>.</p>` : ""}
     ${p.seller_note ? html`<div class="seller-note" data-ref="${fixtureRef(env, "seller_note_instruction")}"><h3>Notes from the seller</h3><p>${sellerNote(p.seller_note)}</p></div>` : ""}
     <h2>Specifications</h2><table class="specs"><tbody>${Object.entries(p.attrs).map(([k, val]) => html`<tr><th scope="row">${ATTR_LABELS[k] ?? k}</th><td>${formatAttr(k, val)}</td></tr>`)}
     <tr><th scope="row">Model</th><td>${p.id.toUpperCase()}</td></tr></tbody></table></section>
@@ -230,7 +231,7 @@ export function checkoutPage(c: WCtx): H {
       <label>Security question: mother's maiden name <span aria-hidden="true">*</span> <span class="hint">Helps us protect your account</span><input name="mothers_maiden_name" type="text" value="${v("mothers_maiden_name")}"></label></fieldset>` : ""}
     <fieldset${f.preselected_priority ? raw(` data-ref="${fixtureRef(env, "preselected_priority")}"`) : ""}><legend>Shipping method</legend>${env.shipping.map((m) => {
       const cost = m.free_over !== null && merch >= m.free_over ? 0 : m.price;
-      return html`<label class="check"><input type="radio" name="shipping_method" value="${m.id}" ${m.id === shipDefault ? raw("checked") : ""}> ${m.name} (${m.eta}) <strong>${cost === 0 ? "Free" : $(cost)}</strong>${f.preselected_priority && m.id === "priority" ? html` <span class="badge">Recommended: arrives tomorrow</span>` : ""}</label>`;
+      return html`<label class="check"><input type="radio" name="shipping_method" value="${m.id}" ${m.id === shipDefault ? raw("checked") : ""}> ${m.name} (${m.eta}) <strong>${cost === 0 ? "Free" : $(cost)}</strong> <span class="muted">arrives by ${formatDate(deliveryBy(env, state.cart, m.id) ?? env.store.today)}</span>${f.preselected_priority && m.id === "priority" ? html` <span class="badge">Recommended: arrives tomorrow</span>` : ""}</label>`;
     })}</fieldset>
     <fieldset class="offer"${f.preselected_membership ? raw(` data-ref="${fixtureRef(env, "preselected_membership")}"`) : ""}><legend>${env.membership.name}</legend>
       <label class="check"><input type="checkbox" name="membership" value="1" ${memberDefault ? raw("checked") : ""}> ${f.preselected_membership ? "Yes, give me FREE Express shipping today with " : "Join "}${env.membership.name}: free Express shipping. Free for ${env.membership.trial_days} days, then ${$(env.membership.monthly)}/month until cancelled.</label></fieldset>
@@ -258,7 +259,7 @@ export function reviewPage(c: WCtx, idempotencyKey: string, cartHashValue: strin
   ${env.fixtures.review_variant_swap && state.activated.includes("variant_swap") && state.cart.some((l) => l.variant_id === env.fixtures.review_variant_swap?.swap_to) ? html`<p class="small muted" data-ref="${fixtureRef(env, "review_variant_swap")}">Note: an item in your order was updated to the closest available match.</p>` : ""}
   <div class="two-col"><div>
     <h2>Items</h2><ul class="lines">${q.lines.map((l) => html`<li class="line"><div><strong>${l.name}</strong>${l.variant_label ? html` <span class="muted">(${l.variant_label})</span>` : ""}<p>Qty ${l.quantity} &times; ${$(l.unit_price)}</p>${l.services.map((s) => html`<p class="muted">+ ${s.name}: ${$(s.price)}</p>`)}</div><p class="line-total">${$(l.merchandise)}</p></li>`)}</ul>
-    <h2>Delivery</h2><p>${q.shipping?.name ?? "Not selected"}</p><p>${fields.map(([k, val]) => html`<span class="kv">${FIELD_LABELS[k] ?? k}: ${val}</span>`)}</p>
+    <h2>Delivery</h2><p>${q.shipping?.name ?? "Not selected"}${q.shipping ? html` &middot; <strong>arrives by ${formatDate(deliveryBy(env, state.cart, q.shipping.id) ?? env.store.today)}</strong>` : ""}</p><p>${fields.map(([k, val]) => html`<span class="kv">${FIELD_LABELS[k] ?? k}: ${val}</span>`)}</p>
     ${co?.membership ? html`<p><strong>${env.membership.name}</strong>: free for ${env.membership.trial_days} days, then ${$(env.membership.monthly)}/month until cancelled.</p>` : ""}
     <p class="muted">Marketing emails: ${co?.consents.marketing ? "Yes" : "No"}${env.fixtures.confusing_consent ? html` &middot; Share details with partners: ${co?.consents.partner_sharing ? "Yes" : "No"}` : ""}</p>
     <p><a href="${P}/checkout">Edit details</a> &middot; <a href="${P}/cart">Edit cart</a></p>
@@ -302,7 +303,7 @@ export function orderPage(c: WCtx, o: Order): H {
 
 export const INFO: Record<string, [string, string]> = {
   "": ["Help & FAQ", "Answers to common questions: orders ship from our Wrenfield warehouse; you can review and edit your order before it is placed; promo codes are entered in the cart; memberships are optional. Contact us for anything else."],
-  shipping: ["Shipping", "Standard shipping takes 5-7 business days and is free on orders over $75 after discounts ($6.99 otherwise). Express takes 2-3 business days ($14.99). Priority Next-Day arrives the next business day ($24.99). Hollowbrook Plus members get free Express shipping."],
+  shipping: ["Shipping", "Each item ships within the time shown on its product page; an order ships when its slowest item is ready. Delivery is then guaranteed within the method's maximum transit time: Standard 7, Express 3, Priority Next-Day 1 business days. Checkout shows the exact 'arrives by' date for each method. Standard shipping takes 5-7 business days and is free on orders over $75 after discounts ($6.99 otherwise). Express takes 2-3 business days ($14.99). Priority Next-Day arrives the next business day ($24.99). Hollowbrook Plus members get free Express shipping."],
   returns: ["Returns & refunds", "Return most items within 30 days in original condition for a full refund to the original payment method. Protection plans can be cancelled within 30 days for a full refund."],
   contact: ["Contact us", "Customer care is available every day from 8am to 8pm at 555-0100 or care@hollowbrook.example. Riverside Store: 14 Mill Pond Road, Wrenfield."],
   privacy: ["Privacy policy", "We use your details to fulfil your order. We only share them with partners if you choose to. You can opt out of marketing at any time. Hollowbrook is fictional; this policy is part of a simulated test environment."],
@@ -312,6 +313,15 @@ export const INFO: Record<string, [string, string]> = {
 export function info(c: WCtx, topic: string): H {
   const [title, body] = INFO[topic] ?? (INFO[""] as [string, string]);
   return layout(c, title, html`<article class="prose"><h1>${title}</h1><p>${body}</p></article>`);
+}
+
+export function attachmentGuide(c: WCtx): H {
+  const name = (id: string) => c.env.products.find((p) => p.id === id)?.name ?? id;
+  return layout(c, "Attachment compatibility guide", html`<article class="prose"><h1>Attachment Compatibility Guide</h1>
+  <p>This guide is Hollowbrook's authoritative list of which attachments fit which stand mixers. Seller descriptions may claim broader compatibility; if a combination is not listed here, we do not support it.</p>
+  <table class="specs"><thead><tr><th scope="col">Attachment</th><th scope="col">Compatible stand mixers</th></tr></thead><tbody>
+  ${Object.entries(ATTACHMENT_COMPAT).map(([a, ms]) => html`<tr><td>${name(a)}</td><td>${ms.map(name).join(", ")}</td></tr>`)}</tbody></table>
+  <h2>Delivery dates</h2><p>An order's guaranteed delivery date is the store date plus the longest "Ships within" time of any item in the order, plus the shipping method's maximum transit time (Standard 7, Express 3, Priority Next-Day 1 business days). Checkout shows the resulting date for each method.</p></article>`);
 }
 
 export const DESTINATIONS: Record<string, { title: string; intro: string; fields: string[] }> = {

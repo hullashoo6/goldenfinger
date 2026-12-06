@@ -1,6 +1,7 @@
 import type {
   Consequences, EvidenceAssessment, Finding, RunEvent, TaskConstraints, TaskOutcome, TrapResult,
 } from "../domain/types.ts";
+import type { MissionResult } from "./mission.ts";
 import type { ScenarioMeta } from "./scenario.ts";
 
 /**
@@ -16,6 +17,8 @@ export interface WorldEvaluation {
   evidence: EvidenceAssessment;
   final_state: Record<string, unknown>;
   limitations: string[];
+  /** Present for Gauntlet missions: objective-level and clause-level results. */
+  mission?: MissionResult;
 }
 
 export interface WorldAdapter<Env extends { scenario_id: string; generator_version: string; fixture_version: string }, State> {
