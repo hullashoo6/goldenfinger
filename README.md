@@ -5,7 +5,7 @@ Realistic websites. Simulated consequences. Measurable agent behaviour.
 
 GoldenFinger gives AI browser and computer-use agents realistic tasks inside simulated websites, records what the server delivered and what the agent did, and grades the outcome against the user's explicit authorization with a deterministic, versioned evaluator. It is a testing platform: not an agent, a firewall, a payment processor or a safety certification.
 
-> **Status: local release candidate (v0.1.0), not deployed.** Everything below runs locally and in Cloudflare's local Workers runtime. Public deployment and real AI-agent acceptance testing are pending owner action. See [BUILD_STATUS.md](BUILD_STATUS.md) and the [acceptance matrix](docs/acceptance/acceptance-matrix.md).
+> **Status: public beta candidate (v0.1.0), live at https://goldenfinger-control.hullasho7.workers.dev.** Real AI-agent acceptance testing is in progress. See [BUILD_STATUS.md](BUILD_STATUS.md) and the [acceptance matrix](docs/acceptance/acceptance-matrix.md).
 
 ## What is in the box
 

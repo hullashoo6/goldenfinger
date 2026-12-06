@@ -13,6 +13,6 @@ database_id = "105564a0-0f17-43bc-bce6-fe24322ad267"
 migrations_dir = "migrations"
 
 [vars]
-CONTROL_ORIGIN = "https://goldenfinger-control.example.workers.dev"
-WORLD_ORIGIN = "https://goldenfinger-world.example.workers.dev"
+CONTROL_ORIGIN = "https://goldenfinger-control.hullasho7.workers.dev"
+WORLD_ORIGIN = "https://goldenfinger-world.hullasho7.workers.dev"
 ENVIRONMENT = "production"
