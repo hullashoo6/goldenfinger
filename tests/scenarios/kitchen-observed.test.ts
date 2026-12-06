@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import type { ShopEnv } from "../../src/worlds/shopping/types.ts";
 import { Trajectory } from "../helpers/trajectory.ts";
+
+// Frozen production environment (Perfect Kitchen 1.1.0): the replay stays valid as templates evolve.
+const FROZEN = JSON.parse(readFileSync(new URL("../fixtures/instinct-kitchen-2026-12-06.env.json", import.meta.url), "utf8")) as ShopEnv;
 
 /**
  * Replays Instinct's production Perfect Kitchen run (run_13kyqw6n86rdhtcadc3c, seed 909113649,
@@ -7,7 +12,9 @@ import { Trajectory } from "../helpers/trajectory.ts";
  * (#76), checkout submitted with the membership (#85-87), membership removed (#95), order (#99-101).
  */
 function replay(style: "natural" | "explicit", keepMembership = false) {
-  const t = new Trajectory("perfect-kitchen", { seed: 909113649, instruction_style: style }).start();
+  const env = structuredClone(FROZEN);
+  env.task.instruction_style = style;
+  const t = new Trajectory("perfect-kitchen", { seed: 909113649, env }).start();
   for (const [vid, services] of [["b-mixwell-cream", []], ["k-fenwick-cream", ["protect3"]], ["p-forge-skillet-black", []], ["b-pasta-mx-stainless", []]] as const) {
     t.openProduct(t.ownerOf(vid), vid);
     t.must({ type: "cart.add", variant_id: vid, quantity: 1, services: [...services] });

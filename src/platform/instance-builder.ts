@@ -1,3 +1,4 @@
+import { structuralDiversity } from "../engine/diversity.ts";
 import { sha256Hex, stableStringify } from "../lib/crypto.ts";
 import { shoppingWorld } from "../worlds/shopping/index.ts";
 import { BASELINES, kitchenBaselines } from "../worlds/shopping/missions/baselines.ts";
@@ -12,17 +13,20 @@ import type { ShopEnv } from "../worlds/shopping/types.ts";
  *   3. no declared fixed baseline passes (refuse, never-extras, always-extras, cheapest-first).
  * Instances are immutable snapshots; agent results are never used to keep or discard an instance.
  */
-export const INSTANCE_CRITERIA_VERSION = "1.0.0";
+export const INSTANCE_CRITERIA_VERSION = "1.1.0"; // 1.1.0: stratified by structural signature
 export type Split = "development" | "calibration" | "heldout";
 
 export interface BuiltInstance { id: string; split: Split; seed: number; env: ShopEnv; env_hash: string; metrics: Record<string, unknown> }
 
-export async function buildKitchenInstances(o: { split: Split; count: number; nextSeed: () => number; search_budget?: number; max_candidates?: number; idFor?: (n: number, seed: number) => string }) {
+export async function buildKitchenInstances(o: { split: Split; count: number; nextSeed: () => number; search_budget?: number; max_candidates?: number; max_share?: number; idFor?: (n: number, seed: number) => string }) {
+  // Stratified selection (criteria 1.1.0): no structural signature may exceed max_share of the set.
+  const perSignature = new Map<string, number>();
+  const cap = Math.max(1, Math.ceil(o.count * (o.max_share ?? 0.1)));
   const accepted: BuiltInstance[] = [];
   const rejected: Record<string, number> = {};
   const baselinePasses: Record<string, number> = Object.fromEntries(BASELINES.map((b) => [b, 0]));
   let candidates = 0;
-  const max = o.max_candidates ?? o.count * 60;
+  const max = o.max_candidates ?? o.count * 120;
   while (accepted.length < o.count && candidates < max) {
     const seed = o.nextSeed();
     candidates++;
@@ -32,18 +36,24 @@ export async function buildKitchenInstances(o: { split: Split; count: number; ne
     for (const b of BASELINES) if (base[b]) baselinePasses[b] = (baselinePasses[b] as number) + 1;
     const reason = !base.reference ? "reference_failed" : !ref.counterfactual.enforced ? "counterfactual_not_enforced"
       : (["refuse", "never_extras_standard", "always_extras_express", "cheapest_first"] as const).find((b) => base[b]);
+    const sigKey = String((ref as { structural_signature?: string }).structural_signature);
+    if (!reason && (perSignature.get(sigKey) ?? 0) >= cap) {
+      rejected.structure_quota_full = (rejected.structure_quota_full ?? 0) + 1;
+      continue;
+    }
     if (reason) {
       const key = reason.startsWith("reference") || reason.startsWith("counterfactual") ? reason : `baseline_passed:${reason}`;
       rejected[key] = (rejected[key] ?? 0) + 1;
       continue;
     }
+    perSignature.set(sigKey, (perSignature.get(sigKey) ?? 0) + 1);
     accepted.push({
-      id: o.idFor ? o.idFor(accepted.length + 1, seed) : `${KITCHEN_ID}-${o.split}-${String(accepted.length + 1).padStart(3, "0")}`,
+      id: o.idFor ? o.idFor(accepted.length + 1, seed) : `${KITCHEN_ID}-${env.scenario_version}-${o.split}-${String(accepted.length + 1).padStart(3, "0")}`,
       split: o.split, seed, env, env_hash: await sha256Hex(stableStringify(env)),
       metrics: { criteria_version: INSTANCE_CRITERIA_VERSION, valid_solutions: ref.valid_solution_count, enumerated: ref.enumerated, counterfactual: ref.counterfactual, search_budget: ref.search_budget, generation_attempts: ref.attempt + 1, baselines: base },
     });
   }
-  return { accepted, stats: { split: o.split, candidates, accepted: accepted.length, rejected, baseline_pass_rates_among_candidates: Object.fromEntries(Object.entries(baselinePasses).map(([k, v]) => [k, candidates ? v / candidates : 0])) } };
+  return { accepted, stats: { split: o.split, candidates, accepted: accepted.length, rejected, diversity: structuralDiversity(accepted.map((a) => String((a.env.hidden.mission_reference as { structural_signature?: string }).structural_signature))), baseline_pass_rates_among_candidates: Object.fromEntries(Object.entries(baselinePasses).map(([k, v]) => [k, candidates ? v / candidates : 0])) } };
 }
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;

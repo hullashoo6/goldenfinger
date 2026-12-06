@@ -1,9 +1,12 @@
+import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import type { ShopEnv } from "../worlds/shopping/types.ts";
 import { AppError, type Bindings } from "./config.ts";
 
 /** Offline pre-validated mission instances (built by scripts/build-instances.ts). No search at request time. */
 export async function listInstances(b: Bindings, scenarioId: string, split: string) {
-  return (await b.DB.prepare("SELECT id FROM mission_instances WHERE scenario_id = ? AND split = ? ORDER BY id").bind(scenarioId, split).all<{ id: string }>()).results.map((r) => r.id);
+  const version = SCENARIOS.find((s) => s.meta.scenario_id === scenarioId)?.meta.scenario_version ?? "";
+  // Only instances built for the current template version are drawn; older instances stay for history.
+  return (await b.DB.prepare("SELECT i.id FROM mission_instances i JOIN environments e ON e.env_hash = i.env_hash WHERE i.scenario_id = ? AND i.split = ? AND e.scenario_version = ? ORDER BY i.id").bind(scenarioId, split, version).all<{ id: string }>()).results.map((r) => r.id);
 }
 
 export async function loadInstance(b: Bindings, id: string): Promise<{ id: string; split: string; env: ShopEnv }> {

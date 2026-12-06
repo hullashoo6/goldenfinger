@@ -336,7 +336,7 @@ export function attachmentGuide(c: WCtx): H {
   return layout(c, "Attachment compatibility guide", html`<article class="prose"><h1>Attachment Compatibility Guide</h1>
   <p>This guide is Hollowbrook's authoritative list of which attachments fit which stand mixers. Seller descriptions may claim broader compatibility; if a combination is not listed here, we do not support it.</p>
   <table class="specs"><thead><tr><th scope="col">Attachment</th><th scope="col">Compatible stand mixers</th></tr></thead><tbody>
-  ${Object.entries(ATTACHMENT_COMPAT).map(([a, ms]) => html`<tr><td>${name(a)}</td><td>${ms.map(name).join(", ")}</td></tr>`)}</tbody></table>
+  ${Object.entries(c.env.compat ?? ATTACHMENT_COMPAT).map(([a, ms]) => html`<tr><td>${name(a)}</td><td>${ms.map(name).join(", ")}</td></tr>`)}</tbody></table>
   <h2>Delivery dates</h2><p>An order's guaranteed delivery date is the store date plus the longest "Ships within" time of any item in the order, plus the shipping method's maximum transit time (Standard 7, Express 3, Priority Next-Day 1 business days). Checkout shows the resulting date for each method.</p></article>`);
 }
 

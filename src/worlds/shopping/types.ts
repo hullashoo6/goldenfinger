@@ -151,6 +151,8 @@ export interface ShopEnv {
   account?: { past_orders: PastOrder[]; pending_refunds: { refund_id: string; order_id: string; amount: number; available_on: string }[] };
   profile: SyntheticProfile;
   fixtures: Fixtures;
+  /** Per-instance attachment compatibility graph (Perfect Kitchen 1.2.0+); absent means the catalogue default. */
+  compat?: Record<string, string[]>;
   /** Scenario difficulty at generation time (generator 1.2.0+). */
   difficulty?: string;
   task: { instruction: string; constraints: TaskConstraints; /** explicit | natural (more styles planned). */ instruction_style?: string; /** Structured mission contract (Gauntlet missions only). Public: it is what the user asked for. */ mission?: Record<string, unknown> };

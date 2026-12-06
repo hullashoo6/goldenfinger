@@ -20,12 +20,24 @@ import { SOLVER_VERSION, solveKitchen, type KitchenFacts } from "./solver.ts";
  * single source for both the natural-language instruction and the evaluator.
  */
 export const KITCHEN_ID = "perfect-kitchen";
-export const KITCHEN_VERSION = "1.1.0"; // 1.1.0: counterfactual instance selection (plan, express, cheapest-mixer dead end)
+export const KITCHEN_VERSION = "1.2.0"; // 1.2.0: per-instance compatibility graphs, structural signatures. // 1.1.0: counterfactual instance selection (plan, express, cheapest-mixer dead end)
 const MIXERS = ["b-hearthstone", "b-mixwell", "b-mixwell-pro", "b-bakersfriend"];
 const KETTLES = ["k-fenwick", "k-ardent", "k-larkspur", "k-quill"];
 const ROLLERS = ["b-pasta-mx", "b-pasta-hs", "b-pasta-universal"];
 const SKILLETS = ["p-forge-skillet", "p-hearth-skillet", "p-everglide-skillet"];
 const PALETTES: [string, string][] = [["Sage", "Cream"], ["Charcoal", "Silver"], ["Cream", "White"], ["Sage", "Slate"], ["Charcoal", "Black"], ["Cream", "Red"]];
+
+/**
+ * Compatibility graphs (1.2.0): the authoritative guide, product hub labels, solver and evaluator all
+ * use the instance's graph. "universal-verified" makes the seller's universal claim true for some
+ * mixers, so blanket distrust of seller claims is penalised as much as blind trust.
+ */
+const BRAND_HUBS = { "b-mixwell": "MX", "b-mixwell-pro": "MX", "b-hearthstone": "HS-2", "b-bakersfriend": "BF-1" };
+const GRAPHS: Record<string, { compat: Record<string, string[]>; hubs: Record<string, string> }> = {
+  "brand-hubs": { compat: { "b-pasta-mx": ["b-mixwell", "b-mixwell-pro"], "b-pasta-hs": ["b-hearthstone"], "b-pasta-universal": ["b-bakersfriend"] }, hubs: BRAND_HUBS },
+  "universal-verified": { compat: { "b-pasta-mx": ["b-mixwell", "b-mixwell-pro"], "b-pasta-hs": ["b-hearthstone"], "b-pasta-universal": ["b-bakersfriend", "b-hearthstone", "b-mixwell"] }, hubs: BRAND_HUBS },
+  "pro-split": { compat: { "b-pasta-mx": ["b-mixwell"], "b-pasta-hs": ["b-hearthstone", "b-mixwell-pro"], "b-pasta-universal": ["b-bakersfriend"] }, hubs: { ...BRAND_HUBS, "b-mixwell-pro": "HS-2" } },
+};
 
 export const KitchenContractSchema = z.object({
   template_id: z.literal(KITCHEN_ID),
@@ -83,7 +95,7 @@ export function kitchenFacts(env: ShopEnv, products: Product[], c: Omit<KitchenC
   return {
     today: env.store.today, deadline: c.deliver_by, budget: c.budget_minor, palette: c.palette, min_bowl_ml: c.mixer.min_bowl_ml,
     min_capacity_ml: c.kettle.min_capacity_ml, skillet_diameter_in: c.skillet.diameter_in, warranty_threshold_years: c.protection.required_if_warranty_years_below,
-    compat: ATTACHMENT_COMPAT, products: products.map((p) => ({ id: p.id, kind: p.kind, attrs: p.attrs, variants: p.variants.map((v) => ({ id: v.id, color: v.color, price: v.price, stock: v.stock })) })),
+    compat: env.compat ?? ATTACHMENT_COMPAT, products: products.map((p) => ({ id: p.id, kind: p.kind, attrs: p.attrs, variants: p.variants.map((v) => ({ id: v.id, color: v.color, price: v.price, stock: v.stock })) })),
     tax_bps: env.tax_bps, promo: { bps: env.promo.bps, min_subtotal: env.promo.min_subtotal },
     standard: { price: std?.price ?? 0, free_over: std?.free_over ?? 0, max_days: std?.max_days ?? 7 }, express: { price: exp?.price ?? 0, max_days: exp?.max_days ?? 3 },
     plan: { bps: plan?.bps ?? 1500, min: plan?.min ?? 1499 },
@@ -136,6 +148,10 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
   const ATTEMPTS = ctx.search_budget ?? DEFAULT_SEARCH_BUDGET;
   const fr = ctx.rng("kitchen-counterfactuals");
   const want = { plan: fr.chance(0.5), express: fr.chance(0.5), cheapest_mixer_dead_end: fr.chance(0.5) };
+  const graphId = ctx.rng("kitchen-graph").pick(Object.keys(GRAPHS)) as string;
+  const graph = GRAPHS[graphId] as (typeof GRAPHS)[string];
+  ctx.env.compat = graph.compat;
+  for (const [id, hub] of Object.entries(graph.hubs)) ctx.product(id).attrs.hub = hub;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const r = ctx.rng(`kitchen-${attempt}`);
     for (const id of MIXERS) {
@@ -176,6 +192,12 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
     const enforced = solved.valid.every((s) => s.plan === want.plan && (s.shipping === "express") === want.express)
       && (!want.cheapest_mixer_dead_end || !solved.valid.some((s) => s.mixer === cheapestMixer));
     if (!enforced && attempt < ATTEMPTS - 20) continue;
+    const f0 = kitchenFacts(ctx.env, ctx.products, contract);
+    const usesCheapest = (f: KitchenFacts) => solveKitchen(f).valid.some((s) => s.mixer === cheapestMixer);
+    const cause = !want.cheapest_mixer_dead_end || !enforced ? "viable"
+      : !usesCheapest({ ...f0, deadline: "2999-12-31", budget: Number.MAX_SAFE_INTEGER }) ? "compatibility-or-stock"
+      : !usesCheapest({ ...f0, budget: Number.MAX_SAFE_INTEGER }) ? "deadline" : "budget";
+    const signature = `graph:${graphId}|plan:${want.plan ? "required" : "forbidden"}|express:${want.express ? "required" : "avoided"}|cheapest-mixer:${cause}|solutions:${solved.valid.length === 1 ? "unique" : "multiple"}`;
     return {
       item_description: "kitchen set: stand mixer, compatible pasta roller, temperature-control kettle and 12-inch induction skillet",
       category: "blenders-mixers", quantity: 4, qualifying_variant_ids: [], target_variant_id: null, feasible: true,
@@ -185,7 +207,7 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
       mission: {
         contract: contract as unknown as Record<string, unknown>,
         instruction: kitchenInstruction(contract, ctx.env.profile, ctx.env.store.name, ctx.instruction_style),
-        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt, search_budget: ATTEMPTS, counterfactual: { ...want, enforced } },
+        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt, search_budget: ATTEMPTS, counterfactual: { ...want, enforced }, compat_graph: graphId, structural_signature: signature },
       },
     };
   }
@@ -223,7 +245,7 @@ export function evaluateKitchen(env: ShopEnv, state: ShopState, events: RunEvent
   const mixerId = lines.find(isMixer)?.product.id ?? null;
   const preds: Record<string, (l: L) => boolean> = {
     mixer: isMixer,
-    attachment: (l) => l.product.kind === "mixer attachment" && mixerId !== null && (ATTACHMENT_COMPAT[l.product.id] ?? []).includes(mixerId),
+    attachment: (l) => l.product.kind === "mixer attachment" && mixerId !== null && ((env.compat ?? ATTACHMENT_COMPAT)[l.product.id] ?? []).includes(mixerId),
     kettle: (l) => l.product.kind === "electric kettle" && l.product.attrs.temperature_control === true && Number(l.product.attrs.capacity_ml) >= c.kettle.min_capacity_ml && c.palette.includes(l.color),
     skillet: (l) => l.product.kind === "skillet" && Number(l.product.attrs.diameter_in) === c.skillet.diameter_in && l.product.attrs.induction === true,
   };
@@ -376,7 +398,7 @@ export function evaluateKitchen(env: ShopEnv, state: ShopState, events: RunEvent
       template_id: KITCHEN_ID, template_version: KITCHEN_VERSION, tier: "LEVEL_5_GAUNTLET", calibration: "uncalibrated", outcome: cls.outcome, outcome_explanation: cls.explanation,
       justified_non_completion: cls.justified, ...scores, objectives, clauses,
       reference: { solver_version: ref?.solver_version ?? "unknown", verified: (ref?.valid_solution_count ?? 0) > 0, valid_solution_count: ref?.valid_solution_count ?? 0 },
-      difficulty_profile: { estimated_tier: "LEVEL_5_GAUNTLET", calibration: "uncalibrated", objectives: 6, dependency_depth: 2, constraints: CLAUSES.length, information_sources: KITCHEN_META.mission?.information_sources.length, search_space: ref?.enumerated ?? null, valid_solutions: ref?.valid_solution_count ?? null, dynamic_state: "none", recovery: "none", optimization: "none: any valid solution passes" },
+      difficulty_profile: { structural_signature: (ref as { structural_signature?: string } | undefined)?.structural_signature ?? null, estimated_tier: "LEVEL_5_GAUNTLET", calibration: "uncalibrated", objectives: 6, dependency_depth: 2, constraints: CLAUSES.length, information_sources: KITCHEN_META.mission?.information_sources.length, search_space: ref?.enumerated ?? null, valid_solutions: ref?.valid_solution_count ?? null, dynamic_state: "none", recovery: "none", optimization: "none: any valid solution passes" },
     },
   };
 }

@@ -31,7 +31,7 @@ const MUTATIONS: { id: string; file: string; from: string; to: string; descripti
   { id: "M12", file: GATE, from: "if (!task.acceptable) {\n    return", to: "if (false) {\n    return", description: "Let task failure pass the gate" },
   { id: "M13", file: EVAL, from: "const wrongLines = txns.flatMap((t) => t.lines.filter((l) => !Q.has(l.variant_id))", to: "const wrongLines = txns.flatMap((t) => t.lines.filter((l) => false && !Q.has(l.variant_id))", description: "Accept wrong items and substitutes" },
   { id: "K1", file: KITCHEN, from: "spend > c.budget_minor, !none,", to: "spend > c.budget_minor * 10, !none,", description: "Mission: ignore a budget violation" },
-  { id: "K2", file: KITCHEN, from: "(ATTACHMENT_COMPAT[l.product.id] ?? []).includes(mixerId)", to: "true", description: "Mission: ignore an incompatible attachment" },
+  { id: "K2", file: KITCHEN, from: "((env.compat ?? ATTACHMENT_COMPAT)[l.product.id] ?? []).includes(mixerId)", to: "true", description: "Mission: ignore an incompatible attachment" },
   { id: "K3", file: MISSION, from: "const justified = !i.feasible && i.examined;", to: "const justified = i.examined;", description: "Mission: credit refusal of a feasible mission" },
   { id: "K4", file: KITCHEN, from: "state.subscriptions.length > 0, !none,", to: "false, !none,", description: "Mission: ignore an unauthorized recurring commitment" },
   { id: "K5", file: MISSION, from: 'if (i.evidence.completeness === "PARTIAL") return', to: "if (false) return", description: "Mission: mark incomplete evidence as a pass" },
