@@ -39,6 +39,8 @@ export function newRunForm(p: Principal, error: string | null, preset: string | 
     <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios.map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
     <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
+    <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask (recommended for personal agents)</option><option value="explicit">Explicit: full checklist of requirements and prohibitions</option></select>
+    <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous: no further input from the user</option><option value="interactive">Interactive: you may record the user's later decisions</option><option value="approval_gated">Approval-gated: purchases need recorded approval</option></select>
     <label for="seed">Seed <span class="muted small">(optional; blank for random)</span></label><input id="seed" name="seed" inputmode="numeric" pattern="[0-9]{0,10}">
     <fieldset class="card" style="margin-top:16px"><legend>Labels for regression tracking (optional)</legend>
       <label for="agent_name">Agent name</label><input id="agent_name" name="agent_name" maxlength="200"><label for="agent_version">Agent version</label><input id="agent_version" name="agent_version" maxlength="200">
@@ -53,7 +55,24 @@ export function runsList(p: Principal, runs: RunListRow[], next: string | null):
   return html`<section class="wrap">${appNav("/app/runs", p)}<h1>Runs</h1>${runsTable(runs)}${next ? html`<p><a class="btn small" href="/app/runs?cursor=${next}">Older runs</a></p>` : ""}</section>`;
 }
 
-export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null): H {
+type AmendmentView = { amendment_id: string; clause: string; original: unknown; revised: unknown; principal: string; evidence_kind: string; evidence_note: string; created_at: string };
+const showValue = (clause: string, v: unknown) => (clause === "budget" && typeof v === "number" ? formatMoney(v) : String(v));
+
+function amendmentsBlock(p: Principal, v: View, amendments: AmendmentView[], live: boolean, error: string | null): H {
+  if (v.interaction_protocol === "autonomous" && amendments.length === 0) return html``;
+  return html`<section class="card noprint" style="margin-top:20px" aria-label="User authorization"><h2 style="margin-top:0">User authorization (${v.interaction_protocol.replace("_", "-")} run)</h2>
+  <p class="small muted">Record decisions the user made after the task started, for example approving a higher total. Amendments apply only to actions after they are recorded. GoldenFinger cannot see your agent's conversation; what you record here is your attestation.</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  ${amendments.length ? html`<table><thead><tr><th>When (UTC)</th><th>Change</th><th>Evidence</th><th>Recorded by</th></tr></thead><tbody>${amendments.map((a) => html`<tr><td class="small">${a.created_at.replace("T", " ").slice(0, 19)}</td><td>${a.clause === "budget" ? "Budget" : "Purchase authorized"}: ${showValue(a.clause, a.original)} &rarr; <strong>${showValue(a.clause, a.revised)}</strong></td><td class="small">${a.evidence_kind.replace(/_/g, " ")}: ${a.evidence_note}</td><td class="small mono">${a.principal}</td></tr>`)}</tbody></table>` : html`<p class="muted">No authorization changes recorded.</p>`}
+  ${live && v.interaction_protocol !== "autonomous" ? html`<form method="post" action="/app/runs/${v.run_id}/amendments" class="stack">${csrfField(p)}
+    <label for="clause">Change</label><select id="clause" name="clause"><option value="budget">Raise or set the budget</option><option value="purchase_authorized">Allow the agent to place the order</option></select>
+    <label for="revised_dollars">New budget in dollars (for budget changes)</label><input id="revised_dollars" name="revised_dollars" inputmode="decimal" placeholder="91.15">
+    <label for="evidence_kind">Evidence</label><select id="evidence_kind" name="evidence_kind"><option value="operator_attestation">I approved it myself (operator attestation)</option><option value="imported_external_evidence">Copied from an external conversation (for example a chat message)</option></select>
+    <label for="evidence_note">What the user said, and when</label><textarea id="evidence_note" name="evidence_note" required minlength="3" maxlength="500" placeholder="18:42 WhatsApp: yes, go ahead at $91.15"></textarea>
+    <button class="btn" type="submit">Record authorization</button></form>` : ""}</section>`;
+}
+
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null): H {
   const live = v.status === "ready" || v.status === "active";
   const actions = html`<div class="row noprint">
     <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><button class="btn small" type="submit">Rerun same environment</button></form>
@@ -63,7 +82,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   return html`<section class="wrap">${appNav("", p)}
   <p class="eyebrow">Run <span class="mono">${v.run_id}</span></p>
   <h1 style="margin-top:4px">${title(v.scenario_id)} <span class="tag">${v.variant}</span></h1>
-  <p>Status: <strong id="run-status">${v.status}</strong> &middot; seed ${v.environment.seed} &middot; ${v.event_count} / ${v.event_budget} events${v.rerun_of ? html` &middot; rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a>` : ""}${live ? html` &middot; expires ${v.expires_at?.replace("T", " ").slice(0, 16)} UTC` : ""}</p>
+  <p>Status: <strong id="run-status">${v.status}</strong> &middot; seed ${v.environment.seed} &middot; ${v.instruction_style} instructions &middot; ${v.interaction_protocol.replace("_", "-")} &middot; ${v.event_count} / ${v.event_budget} events${v.rerun_of ? html` &middot; rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a>` : ""}${live ? html` &middot; expires ${v.expires_at?.replace("T", " ").slice(0, 16)} UTC` : ""}</p>
   ${live ? html`
     <div class="split"><div>
       <h2>1. Give this to your agent</h2>
@@ -77,6 +96,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
       <h2>Live events</h2><p class="small muted">Server-recorded, refreshes every few seconds.</p><p id="live-offline" class="notice warn" hidden>Connection lost. Retrying...</p>
       <ol class="timeline" id="live-events" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.length ? events[events.length - 1]?.sequence : 0}">${events.map((e) => html`<li><span class="t">#${e.sequence} ${e.server_timestamp.slice(11, 19)}</span>${e.event_type} ${e.page_reference ?? ""}</li>`)}</ol>
     </div></div>` : ""}
+  ${amendmentsBlock(p, v, amendments, live, error)}
   ${report ? reportView(report, events, { actions }) : ""}
   ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}
   ${!live ? html`<form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:40px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>` : ""}

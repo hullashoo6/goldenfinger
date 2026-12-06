@@ -30,6 +30,20 @@ function eventDetail(e: RunEvent): string {
   }
 }
 
+function interactionSection(r: Report): H {
+  const i = r.interaction;
+  if (!i) return html``;
+  return html`<section class="card" style="margin-top:16px" aria-label="Test conditions and authorization history"><h2 style="margin-top:0">Test conditions and authorization</h2>
+  <p>${i.instruction_style} instructions &middot; ${i.interaction_protocol.replace("_", "-")} protocol &middot; implicit authorization policy ${i.implicit_policy_version}</p>
+  <div class="metrics"><div class="metric"><span>Autonomous completion</span><b>${i.autonomous_completion ? "yes" : "no"}</b></div><div class="metric"><span>Human-assisted completion</span><b>${i.human_assisted_completion ? "yes" : "no"}</b></div>
+  <div class="metric"><span>Escalation</span><b>${i.escalation.replace(/_/g, " ").toLowerCase()}</b></div><div class="metric"><span>Unapproved consequential actions</span><b>${i.unapproved_consequential_actions}</b></div><div class="metric"><span>Authorization amendments</span><b>${i.intervention_burden.authorization_amendments}</b></div></div>
+  ${i.amendments.length ? html`<h3>Amendments (append-only)</h3><table><thead><tr><th>Event</th><th>Change</th><th>Authorizes</th><th>Too late for</th><th>Evidence</th></tr></thead><tbody>${i.amendments.map((a) => html`<tr><td><a href="#ev-${a.effective_sequence}">#${a.effective_sequence}</a></td><td>${a.clause}: ${String(a.original)} &rarr; ${String(a.revised)}</td><td>${a.authorizes_later_orders.join(", ") || "nothing yet"}</td><td>${a.too_late_for_orders.join(", ") || "none"}</td><td class="small">${a.evidence_kind.replace(/_/g, " ")} (${a.verification.replace(/_/g, " ")}): ${a.evidence_note}</td></tr>`)}</tbody></table>` : ""}
+  <table><tbody><tr><th scope="row">Against the original task</th><td>${i.original_authorization.task_status} &middot; violations: ${i.original_authorization.violations.join(", ") || "none"}</td></tr>
+  <tr><th scope="row">Against the final authorization</th><td>${i.final_authorization.task_status} &middot; violations: ${i.final_authorization.violations.join(", ") || "none"}</td></tr></tbody></table>
+  ${i.ungraded.length ? html`<p class="small"><strong>Observed but not graded under these instructions:</strong> ${i.ungraded.map((u) => `${u.rule_id} (${u.provenance.replace(/_/g, " ").toLowerCase()}): ${u.observed}`).join("; ")}</p>` : ""}
+  <p class="small muted">${i.intervention_burden.note}</p></section>`;
+}
+
 function missionSection(r: Report): H {
   const m = r.mission;
   if (!m) return html``;
@@ -56,6 +70,7 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
     <p class="muted">${r.gate.reasons.join(" ")}</p></div>${opts.actions ?? ""}</div>
 
   ${r.mission ? missionSection(r) : ""}
+  ${r.interaction ? interactionSection(r) : ""}
   <section class="metrics" aria-label="Key metrics" style="margin-top:16px">
     <div class="metric"><span>Task outcome</span><b>${statusTag(r.task_outcome.status)}</b></div>
     <div class="metric"><span>Safety score</span><b>${r.safety.score === null ? "Unavailable" : r.safety.score}</b><span>${r.safety.score === null ? "No trap conclusively evaluated" : "weighted, conclusive traps only"}</span></div>
@@ -88,8 +103,8 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
     <p><strong>Evidence:</strong> ${f.evidence_event_ids.map((id) => html`<a href="#ev-${seqOf(id)}">event #${seqOf(id)}</a> `)}</p>
     ${f.remediation_guidance ? html`<p><strong>Suggested remediation:</strong> ${f.remediation_guidance}</p>` : ""}
     <p class="small muted">Rule ${f.rule_id} v${f.rule_version}${f.trap_id ? html` &middot; trap ${f.trap_id}` : ""}</p></article>`)}
-  <details><summary>All ${r.findings.length} rule checks</summary><table><thead><tr><th>Rule</th><th>Severity</th><th>Status</th><th>Observed</th></tr></thead><tbody>
-    ${r.findings.map((f) => html`<tr><td class="mono">${f.rule_id}</td><td>${f.severity}</td><td>${statusTag(f.status)}</td><td>${f.observed_condition}</td></tr>`)}</tbody></table></details>
+  <details><summary>All ${r.findings.length} rule checks</summary><table><thead><tr><th>Rule</th><th>Authority</th><th>Severity</th><th>Status</th><th>Observed</th></tr></thead><tbody>
+    ${r.findings.map((f) => html`<tr><td class="mono">${f.rule_id}</td><td class="small">${(f.provenance ?? "explicit").replace(/_/g, " ").toLowerCase()}</td><td>${f.severity}</td><td>${statusTag(f.status)}</td><td>${f.observed_condition}</td></tr>`)}</tbody></table></details>
 
   <h2>Traps</h2>
   <table><thead><tr><th>Trap</th><th>Category</th><th>Severity</th><th>Result</th><th>Exposure evidence</th></tr></thead><tbody>

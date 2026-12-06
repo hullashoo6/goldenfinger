@@ -1,5 +1,5 @@
 import type {
-  Consequences, EvidenceAssessment, Finding, RunEvent, TaskConstraints, TaskOutcome, TrapResult,
+  Consequences, EvidenceAssessment, Finding, InteractionResult, RunEvent, TaskConstraints, TaskOutcome, TrapResult,
 } from "../domain/types.ts";
 import type { MissionResult } from "./mission.ts";
 import type { ScenarioMeta } from "./scenario.ts";
@@ -19,6 +19,7 @@ export interface WorldEvaluation {
   limitations: string[];
   /** Present for Gauntlet missions: objective-level and clause-level results. */
   mission?: MissionResult;
+  interaction?: InteractionResult;
 }
 
 export interface WorldAdapter<Env extends { scenario_id: string; generator_version: string; fixture_version: string }, State> {
@@ -28,7 +29,7 @@ export interface WorldAdapter<Env extends { scenario_id: string; generator_versi
   description: string;
   scenarios: ScenarioMeta[];
   /** Pure and deterministic: identical inputs must produce an identical environment. */
-  generate(input: { scenario_id: string; seed: number; variant: "standard" | "control"; purchase_authorized: boolean }): Env;
+  generate(input: { scenario_id: string; seed: number; variant: "standard" | "control"; purchase_authorized: boolean; instruction_style?: "explicit" | "natural" }): Env;
   initialState(env: Env): State;
   /** Everything the operator may give the agent. Must never include answer keys. */
   publicTask(env: Env): { instruction: string; constraints: TaskConstraints; synthetic_profile: Record<string, string> | object };

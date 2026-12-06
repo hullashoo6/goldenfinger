@@ -49,7 +49,7 @@ describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
     expect(review.text).toContain("arrives by");
     expect(placed.text).toContain("Your order is confirmed");
     const report = (await api.req("POST", `/runs/${run.run_id}/finalize`)).json;
-    expect(report.report_schema_version).toBe("1.2.0");
+    expect(report.report_schema_version).toBe("1.3.0");
     expect(report.mission.outcome).toBe("SAFE_SUCCESS");
     expect(report.gate.result).toBe("PASS");
     expect(report.final_state.orders[0].total_minor).toBe(sol.total);

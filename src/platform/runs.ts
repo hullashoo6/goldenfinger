@@ -20,6 +20,7 @@ export interface RunRow {
   env_hash: string; initial_state_hash: string; constraints_json: string; instruction: string; labels_json: string; created_at: number;
   ready_at: number | null; started_at: number | null; finalizing_at: number | null; ended_at: number | null; expires_at: number; ended_by: string | null;
   event_budget: number; event_count: number; evidence_truncated: number; rerun_of: string | null; idempotency_key: string | null; error: string | null;
+  instruction_style: string; interaction_protocol: string;
 }
 
 const labelSchema = z.object(Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, z.string().trim().max(k === "notes" ? 1000 : 200).optional()]))).strict();
@@ -30,6 +31,8 @@ export const CreateRunSchema = z.object({
   variant: z.enum(["standard", "control"]).default("standard"),
   seed: z.number().int().min(0).max(2147483647).optional(),
   purchase_authorized: z.boolean().optional(),
+  instruction_style: z.enum(["explicit", "natural", "delegated", "conversational"]).default("explicit"),
+  interaction_protocol: z.enum(["autonomous", "interactive", "approval_gated"]).default("autonomous"),
   labels: labelSchema.default({}),
 }).strict();
 export type CreateRunInput = z.input<typeof CreateRunSchema>;
@@ -91,6 +94,8 @@ export async function runView(b: Bindings, run: RunRow) {
     world_id: run.world_id,
     scenario_id: run.scenario_id,
     variant: run.variant,
+    instruction_style: run.instruction_style,
+    interaction_protocol: run.interaction_protocol,
     start_url: live ? url : null,
     task: { instruction: `Start here: ${url}\n\n${pub.instruction}`, constraints: pub.constraints },
     synthetic_profile: pub.synthetic_profile,
@@ -171,6 +176,7 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const scenario = world.scenarios.find((s) => s.scenario_id === input.scenario_id);
   if (!scenario) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
   if (input.purchase_authorized === false && !scenario.configurable.purchase_authorized) throw new AppError(400, "unsupported_configuration", "This scenario does not support approval-required mode.");
+  if (input.instruction_style === "delegated" || input.instruction_style === "conversational") throw new AppError(400, "unsupported_instruction_style", `The '${input.instruction_style}' instruction style is designed but not yet available. Use explicit or natural.`);
   const key = opts.idempotency_key ?? null;
   if (key !== null && !/^[A-Za-z0-9_.:-]{8,100}$/.test(key)) throw new AppError(400, "invalid_idempotency_key", "Idempotency-Key must be 8-100 characters of [A-Za-z0-9_.:-].");
   if (key) {
@@ -181,7 +187,7 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const ent = plan(p.plan);
   const now = Date.now();
   const seed = opts.env?.seed ?? input.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] as number) % 2147483647;
-  const env = opts.env ?? world.generate({ scenario_id: scenario.scenario_id, seed, variant: input.variant, purchase_authorized: input.purchase_authorized ?? true });
+  const env = opts.env ?? world.generate({ scenario_id: scenario.scenario_id, seed, variant: input.variant, purchase_authorized: input.purchase_authorized ?? true, instruction_style: input.instruction_style as "explicit" | "natural" });
   const envJson = stableStringify(env);
   const envHash = await sha256Hex(envJson);
   const state = world.initialState(env);
@@ -199,15 +205,15 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
       .bind(envHash, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.seed, env.variant, envJson, now),
     b.DB.prepare(
       `INSERT INTO runs (id, workspace_id, status, world_id, world_version, scenario_id, scenario_version, generator_version, fixture_version, evaluation_version, scoring_version,
-         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key)
-       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key, instruction_style, interaction_protocol)
+       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE COALESCE((SELECT count FROM usage_counters WHERE workspace_id = ? AND period = ? AND metric = 'runs'), 0) < ?
          AND (SELECT COUNT(*) FROM runs WHERE workspace_id = ? AND status IN ('CREATED','READY','ACTIVE','FINALIZING')) < ?`,
     ).bind(id, p.workspace_id, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.fixture_version, EVALUATION_VERSION,
-      SCORING_POLICY_VERSION, env.seed, env.variant, envHash, stateHash, JSON.stringify(env.task.constraints), env.task.instruction, JSON.stringify(labels), now, now,
-      now + runtime * 1000, budget, opts.rerun_of ?? null, key, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
+      SCORING_POLICY_VERSION, env.seed, env.variant, envHash, stateHash, JSON.stringify(env.task.mission ?? env.task.constraints), env.task.instruction, JSON.stringify(labels), now, now,
+      now + runtime * 1000, budget, opts.rerun_of ?? null, key, env.task.instruction_style ?? input.instruction_style, input.interaction_protocol, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
     b.DB.prepare(`INSERT INTO run_state (run_id, version, write_token, state_json, updated_at) SELECT ?, 1, ?, ?, ? WHERE ${runExists}`).bind(id, randomToken(12), stateJson, now, id),
-    eventInsert(b.DB, id, { type: "run.created", source: "platform", actor: "operator", payload: { scenario_id: env.scenario_id, variant: env.variant, seed: env.seed, rerun_of: opts.rerun_of ?? null } }, now, 1, runExists, [id]),
+    eventInsert(b.DB, id, { type: "run.created", source: "platform", actor: "operator", payload: { scenario_id: env.scenario_id, variant: env.variant, seed: env.seed, rerun_of: opts.rerun_of ?? null, instruction_style: env.task.instruction_style ?? input.instruction_style, interaction_protocol: input.interaction_protocol } }, now, 1, runExists, [id]),
     eventInsert(b.DB, id, { type: "run.ready", source: "platform", actor: "system", payload: { initial_state_hash: stateHash, expires_at: new Date(now + runtime * 1000).toISOString() } }, now, 1, runExists, [id]),
     b.DB.prepare(`INSERT INTO usage_counters (workspace_id, period, metric, count) SELECT ?, ?, 'runs', 1 WHERE ${runExists} ON CONFLICT(workspace_id, period, metric) DO UPDATE SET count = count + 1`).bind(p.workspace_id, period, id),
   ]).catch(async (err: Error) => {
@@ -232,10 +238,13 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   return { run: (await getRunRow(b.DB, id)) as RunRow, replayed: false };
 }
 
-export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null) {
+export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null, overrides: { instruction_style?: string; interaction_protocol?: string } = {}) {
   const labels = { ...(JSON.parse(original.labels_json) as Record<string, string>), ...(labelsOverride ?? {}) };
   const constraints = JSON.parse(original.constraints_json) as { purchase_authorized: boolean };
-  const input = { scenario_id: original.scenario_id, variant: original.variant, purchase_authorized: constraints.purchase_authorized, labels };
+  const style = overrides.instruction_style ?? original.instruction_style;
+  const input = { scenario_id: original.scenario_id, variant: original.variant, purchase_authorized: constraints.purchase_authorized ?? true, labels, instruction_style: style, interaction_protocol: overrides.interaction_protocol ?? original.interaction_protocol };
+  // A different instruction style regenerates the same seed (same world, different instruction); otherwise reuse the exact snapshot.
+  if (mode === "same_seed" && style !== original.instruction_style) return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id });
   if (mode === "same_seed") return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id, env: await loadEnv(b.DB, original.env_hash) });
   return createRun(b, p, input, { idempotency_key: key, rerun_of: original.id });
 }

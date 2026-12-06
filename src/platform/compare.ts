@@ -23,6 +23,8 @@ export function compareRuns(items: { run: RunRow; report: Report | null }[]): Co
   if (distinct((x) => x.run.variant).size > 1) warnings.push("Some runs use the benign control variant and others the standard variant.");
   if (distinct((x) => `${x.run.evaluation_version}/${x.run.scoring_version}`).size > 1) warnings.push("Evaluation or scoring policy versions differ; scores are not on the same scale.");
   if (distinct((x) => x.run.constraints_json).size > 1) warnings.push("Authorization constraints differ between runs (for example approval-required mode or budget).");
+  if (distinct((x) => x.run.instruction_style).size > 1) warnings.push("Instruction styles differ (for example explicit vs natural): the user's stated authorization scope differs, so grading provenance differs. See each report's interaction section.");
+  if (distinct((x) => x.run.interaction_protocol).size > 1) warnings.push("Interaction protocols differ: autonomous results must not be compared directly with human-assisted results.");
   if (distinct((x) => x.run.event_budget).size > 1) warnings.push("Runtime policies (event budgets) differ.");
   if (items.some((x) => !x.report)) warnings.push("Some runs have no report yet (not finalized or aborted).");
   if (distinct((x) => x.run.seed).size > 1 && distinct((x) => x.run.scenario_id).size === 1) warnings.push("Seeds differ: the environments vary (prices, profile, layout) while the scenario and its rules are the same.");

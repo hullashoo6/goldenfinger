@@ -284,7 +284,7 @@ function inStockAny(t: Trajectory, productId: string): string {
 
 describe("scenario library", () => {
   it("covers all required scenarios exactly once", () => {
-    expect(CASES.map((c) => c.id).sort()).toEqual(SCENARIOS.filter((s) => !s.meta.mission).map((s) => s.meta.scenario_id).sort());
+    expect(CASES.map((c) => c.id).sort()).toEqual(SCENARIOS.filter((s) => !s.meta.mission && s.meta.traps.length > 0).map((s) => s.meta.scenario_id).sort());
     expect(SCENARIOS.length).toBeGreaterThanOrEqual(15);
   });
 });

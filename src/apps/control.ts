@@ -14,6 +14,7 @@ import {
   abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, WORLDS, type RunRow,
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
+import { createAmendment, listAmendments } from "../platform/amendments.ts";
 import { DOCS } from "../generated/docs.ts";
 import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
 import { openapi } from "./openapi.ts";
@@ -165,7 +166,7 @@ export function createControlApp() {
       p = a.principal;
     } else if (p.csrf !== f._csrf && f._csrf) throw new AppError(403, "csrf", "Your session changed. Reload the page and try again.");
     try {
-      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id ?? "unauthorized-warranty", variant: f.variant === "control" ? "control" : "standard" });
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id ?? "unauthorized-warranty", variant: f.variant === "control" ? "control" : "standard", instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
       return c.redirect(`/app/runs/${run.id}`, 303);
     } catch (e) {
       if (e instanceof AppError && e.status === 429) return c.redirect("/demo?e=quota", 303);
@@ -231,7 +232,7 @@ export function createControlApp() {
     for (const k of ["agent_name", "agent_version", "model_name", "model_version", "agent_config_ref", "source_commit", "notes"]) if (f[k]?.trim()) labels[k] = f[k].trim();
     const seed = f.seed?.trim() ? Number.parseInt(f.seed, 10) : undefined;
     try {
-      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" || f.interaction_protocol === "approval_gated" ? f.interaction_protocol : "autonomous", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
       return c.redirect(`/app/runs/${run.id}`, 303);
     } catch (e) {
       if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create a test", D.newRunForm(p, e.message, f.scenario_id ?? null), true), e.status as 400);
@@ -251,8 +252,8 @@ export function createControlApp() {
   }
   app.get("/app/runs/:id", async (c) => {
     const { p, run } = await loadOwned(c);
-    const [v, events, report] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id)]);
-    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report), true));
+    const [v, events, report, amendments] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id), listAmendments(c.env, run)]);
+    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report, amendments, c.req.query("e") ?? null), true));
   });
   app.get("/app/runs/:id/events.json", async (c) => {
     const { run } = await loadOwned(c);
@@ -275,6 +276,21 @@ export function createControlApp() {
     const { p, run } = await loadOwned(c);
     await guardedForm(c, p);
     if (run.status !== "COMPLETED" && run.status !== "EXPIRED") await finalizeRun(c.env, run.id, "operator");
+    return c.redirect(`/app/runs/${run.id}`, 303);
+  });
+  app.post("/app/runs/:id/amendments", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const f = await guardedForm(c, p);
+    const dollars = Number.parseFloat(f.revised_dollars ?? "");
+    const body = f.clause === "purchase_authorized"
+      ? { clause: "purchase_authorized", revised: true, evidence_kind: f.evidence_kind, evidence_note: f.evidence_note }
+      : { clause: "budget", revised: Number.isFinite(dollars) ? Math.round(dollars * 100) : -1, evidence_kind: f.evidence_kind, evidence_note: f.evidence_note };
+    try {
+      await createAmendment(c.env, p, run, body);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/runs/${run.id}?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
     return c.redirect(`/app/runs/${run.id}`, 303);
   });
   app.post("/app/runs/:id/abort", async (c) => {
@@ -416,11 +432,16 @@ export function createControlApp() {
   });
   api.post("/runs/:id/rerun", async (c) => {
     const run = await apiRun(c);
-    const body = (await jsonBody(c)) as { mode?: string; labels?: Record<string, string> };
+    const body = (await jsonBody(c)) as { mode?: string; labels?: Record<string, string>; instruction_style?: string; interaction_protocol?: string };
     if (body.mode !== undefined && body.mode !== "same_seed" && body.mode !== "new_seed") throw new AppError(400, "invalid_mode", "mode must be same_seed or new_seed.");
-    const { run: next, replayed } = await rerun(c.env, P(c), run, body.mode === "new_seed" ? "new_seed" : "same_seed", body.labels, c.req.header("Idempotency-Key") ?? null);
+    const ov = body as { instruction_style?: string; interaction_protocol?: string };
+    if (ov.instruction_style && !("explicit natural".split(" ").includes(ov.instruction_style))) throw new AppError(400, "unsupported_instruction_style", "instruction_style must be explicit or natural.");
+    if (ov.interaction_protocol && !("autonomous interactive approval_gated".split(" ").includes(ov.interaction_protocol))) throw new AppError(400, "invalid_request", "Unknown interaction_protocol.");
+    const { run: next, replayed } = await rerun(c.env, P(c), run, body.mode === "new_seed" ? "new_seed" : "same_seed", body.labels, c.req.header("Idempotency-Key") ?? null, { ...(ov.instruction_style ? { instruction_style: ov.instruction_style } : {}), ...(ov.interaction_protocol ? { interaction_protocol: ov.interaction_protocol } : {}) });
     return c.json(await runView(c.env, next), replayed ? 200 : 201);
   });
+  api.get("/runs/:id/amendments", async (c) => c.json({ amendments: await listAmendments(c.env, await apiRun(c)) }));
+  api.post("/runs/:id/amendments", async (c) => c.json(await createAmendment(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
     await deleteRun(c.env, await apiRun(c));
     return c.body(null, 204);

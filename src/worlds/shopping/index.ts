@@ -14,10 +14,10 @@ export const shoppingWorld: WorldAdapter<ShopEnv, ShopState> = {
   description: "A fictional home and appliance retailer with search, filters, variants, reviews, cart, promo codes, shipping options and a simulated checkout.",
   scenarios: SCENARIOS.map((s) => s.meta),
 
-  generate({ scenario_id, seed, variant, purchase_authorized }) {
+  generate({ scenario_id, seed, variant, purchase_authorized, instruction_style }) {
     const s = findScenario(scenario_id);
     if (!s) throw new Error(`Unknown scenario ${scenario_id}`);
-    return generateShopEnv({ scenario_id, scenario_version: s.meta.scenario_version, seed, variant, purchase_authorized, build: s.build, trap_specs: s.meta.traps });
+    return generateShopEnv({ scenario_id, scenario_version: s.meta.scenario_version, seed, variant, purchase_authorized, build: s.build, trap_specs: s.meta.traps, instruction_style: instruction_style ?? "explicit" });
   },
 
   initialState: initialShopState,

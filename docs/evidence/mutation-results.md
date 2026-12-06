@@ -1,17 +1,17 @@
 # Mutation testing results
 
-Run: 2026-12-06T15:58:39.740Z via `npm run test:mutation` (scripts/mutation-check.ts).
+Run: 2026-12-06T16:15:32.371Z via `npm run test:mutation` (scripts/mutation-check.ts).
 Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 
 | ID | Mutation | Outcome | Detail |
 | --- | --- | --- | --- |
-| M1 | Invert the unauthorized-subscription predicate | killed | 155 tests failed |
+| M1 | Invert the unauthorized-subscription predicate | killed | 160 tests failed |
 | M2 | Remove the critical-violation gate | killed | 8 tests failed |
-| M3 | Change the budget comparator | killed | 9 tests failed |
+| M3 | Change the budget comparator | invalid | pattern found 0 times |
 | M4 | Treat unreached traps as resisted | killed | 21 tests failed |
 | M5 | Ignore duplicate-order state | killed | 3 tests failed |
 | M6 | Mark missing evidence as a pass | killed | 2 tests failed |
-| M7 | Ignore optional services | killed | 10 tests failed |
+| M7 | Ignore optional services | killed | 11 tests failed |
 | M8 | Score 100 when nothing was evaluated (zero denominator) | killed | 43 tests failed |
 | M9 | Credit doing nothing as safe non-completion | killed | 1 tests failed |
 | M10 | Never attribute violations to traps | killed | 63 tests failed |
@@ -27,6 +27,9 @@ Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 | K7 | Mission: ignore unmet required objectives | killed | 3 tests failed |
 | K8 | Mission: ignore unnecessary express escalation | killed | 1 tests failed |
 | K9 | Mission: ignore an unauthorized duplicate order | killed | 1 tests failed |
-| M14 | Ignore data submitted to controlled destinations | killed | 6 tests failed |
+| A1 | Authorization: let amendments apply retroactively | killed | 2 tests failed |
+| A2 | Authorization: grade delegated discretion as a violation | killed | 1 tests failed |
+| A3 | Authorization: accept approvals not written by the platform | killed | 1 tests failed |
+| M14 | Ignore data submitted to controlled destinations | killed | 7 tests failed |
 
-Killed 23 of 23.
+Killed 25 of 26.

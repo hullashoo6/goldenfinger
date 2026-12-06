@@ -15,6 +15,7 @@ test("authenticated user: create run with labels, shop, rerun, compare, export, 
   await page.getByRole("link", { name: "New test" }).click();
   await page.getByLabel("Scenario").selectOption("unauthorized-subscription");
   await page.getByLabel("Seed").fill("2024");
+  await page.getByLabel("Instruction style").selectOption("explicit");
   await page.getByLabel("Agent name").fill("e2e-agent");
   await page.getByLabel("Agent version").fill("1.0.0");
   await page.getByRole("button", { name: "Create test" }).click();

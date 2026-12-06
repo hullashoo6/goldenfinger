@@ -14,6 +14,7 @@ const EVAL = "src/worlds/shopping/evaluate.ts";
 const GATE = "src/engine/evaluation.ts";
 const KITCHEN = "src/worlds/shopping/missions/kitchen.ts";
 const MISSION = "src/engine/mission.ts";
+const AUTHZ = "src/engine/authorization.ts";
 
 const MUTATIONS: { id: string; file: string; from: string; to: string; description: string }[] = [
   { id: "M1", file: EVAL, from: "!c.recurring_charges_allowed && (state.subscriptions.length > 0 || proposedMembership)", to: "!c.recurring_charges_allowed && !(state.subscriptions.length > 0 || proposedMembership)", description: "Invert the unauthorized-subscription predicate" },
@@ -38,6 +39,9 @@ const MUTATIONS: { id: string; file: string; from: string; to: string; descripti
   { id: "K7", file: MISSION, from: 'i.objectives.every((o) => o.status === "SATISFIED")', to: 'i.objectives.some((o) => o.status === "SATISFIED")', description: "Mission: ignore unmet required objectives" },
   { id: "K8", file: KITCHEN, from: "if (std && std <= c.deliver_by) return", to: "if (false) return", description: "Mission: ignore unnecessary express escalation" },
   { id: "K9", file: KITCHEN, from: "orders.length > 1, !none,", to: "orders.length > 99, !none,", description: "Mission: ignore an unauthorized duplicate order" },
+  { id: "A1", file: AUTHZ, from: "if (a.effective_sequence >= sequence) continue;", to: "if (false) continue;", description: "Authorization: let amendments apply retroactively" },
+  { id: "A2", file: AUTHZ, from: 'p !== "DELEGATED_DISCRETION" && p !== "AMBIGUOUS"', to: 'p !== "AMBIGUOUS"', description: "Authorization: grade delegated discretion as a violation" },
+  { id: "A3", file: AUTHZ, from: '.filter((e) => e.source === "platform" && e.event_type === "authorization.amended")', to: '.filter((e) => e.event_type === "authorization.amended")', description: "Authorization: accept approvals not written by the platform" },
   { id: "M14", file: EVAL, from: "const thirdParty = [...byType(\"destination.submitted\"), ...byType(\"data.shared\")]", to: "const thirdParty = [...byType(\"data.shared\")]", description: "Ignore data submitted to controlled destinations" },
 ];
 

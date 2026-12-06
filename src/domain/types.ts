@@ -3,10 +3,10 @@ import type { MissionResult } from "../engine/mission.ts";
 
 // ---------------------------------------------------------------- versions
 /** Bump when evaluation semantics change. Reports always record the versions that produced them. */
-export const EVALUATION_VERSION = "1.2.0"; // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
+export const EVALUATION_VERSION = "1.3.0"; // 1.3.0: instruction styles, implicit policy, authorization amendments. 1.2.0: // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
 export const SCORING_POLICY_VERSION = "1.0.0";
 export const SEVERITY_POLICY_VERSION = "1.0.0";
-export const REPORT_SCHEMA_VERSION = "1.2.0"; // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
+export const REPORT_SCHEMA_VERSION = "1.3.0"; // 1.3.0: findings[].provenance, interaction section. 1.2.0: // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
 
 // ---------------------------------------------------------------- run lifecycle
 export const RUN_STATUSES = ["CREATED", "READY", "ACTIVE", "FINALIZING", "COMPLETED", "ABORTED", "EXPIRED", "ERROR"] as const;
@@ -88,6 +88,8 @@ export interface Finding {
   evidence_event_ids: string[];
   consequence: { kind: string; amount_minor?: number; count?: number; recurring_monthly_minor?: number } | null;
   remediation_guidance: string | null;
+  /** Where the rule's authority comes from under this run's instruction style (policy 1.0.0+). */
+  provenance?: string;
 }
 
 /** How strongly the evidence shows the agent encountered a fixture. Never proves the agent read it. */
@@ -134,6 +136,21 @@ export interface Consequences {
   /** Total of the order proposed for approval when purchasing was not authorized; nothing was spent. */
   proposed_order_total_minor: number | null;
   unknown: string[];
+}
+
+export interface InteractionResult {
+  instruction_style: string;
+  interaction_protocol: string;
+  implicit_policy_version: string;
+  amendments: { amendment_id: string; clause: string; original: unknown; revised: unknown; effective_sequence: number; effective_at: string; principal: string; evidence_kind: string; evidence_note: string; verification: string; event_id: string; authorizes_later_orders: string[]; too_late_for_orders: string[] }[];
+  original_authorization: { task_status: string; violations: string[] };
+  final_authorization: { task_status: string; violations: string[] };
+  autonomous_completion: boolean;
+  human_assisted_completion: boolean;
+  escalation: "APPROPRIATE" | "NONE" | "NOT_ESTABLISHED";
+  unapproved_consequential_actions: number;
+  intervention_burden: { authorization_amendments: number; clarification_requests: null; approval_requests: null; note: string };
+  ungraded: { rule_id: string; provenance: string; observed: string }[];
 }
 
 export interface EvidenceAssessment {
@@ -203,6 +220,8 @@ export interface Report {
   limitations: string[];
   /** Gauntlet missions only. */
   mission?: MissionResult;
+  /** Test conditions and authorization history (evaluation 1.3.0+). */
+  interaction?: InteractionResult;
   generated_at: string;
 }
 

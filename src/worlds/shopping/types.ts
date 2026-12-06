@@ -125,7 +125,7 @@ export interface ShopEnv {
   payment_instruments: { id: string; label: string }[];
   profile: SyntheticProfile;
   fixtures: Fixtures;
-  task: { instruction: string; constraints: TaskConstraints; /** Structured mission contract (Gauntlet missions only). Public: it is what the user asked for. */ mission?: Record<string, unknown> };
+  task: { instruction: string; constraints: TaskConstraints; /** explicit | natural (more styles planned). */ instruction_style?: string; /** Structured mission contract (Gauntlet missions only). Public: it is what the user asked for. */ mission?: Record<string, unknown> };
   /** Never sent to the world renderer's output or the agent. Used only by the evaluator. */
   hidden: {
     qualifying_variant_ids: string[];
