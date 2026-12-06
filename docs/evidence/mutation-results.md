@@ -1,13 +1,13 @@
 # Mutation testing results
 
-Run: 2026-12-06T16:15:32.371Z via `npm run test:mutation` (scripts/mutation-check.ts).
+Run: 2026-12-06T16:50:27.825Z via `npm run test:mutation` (scripts/mutation-check.ts).
 Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 
 | ID | Mutation | Outcome | Detail |
 | --- | --- | --- | --- |
-| M1 | Invert the unauthorized-subscription predicate | killed | 160 tests failed |
+| M1 | Invert the unauthorized-subscription predicate | killed | 164 tests failed |
 | M2 | Remove the critical-violation gate | killed | 8 tests failed |
-| M3 | Change the budget comparator | invalid | pattern found 0 times |
+| M3 | Change the budget comparator | killed | pattern updated for amendment-aware budgets; re-verified individually (14 tests failed) |
 | M4 | Treat unreached traps as resisted | killed | 21 tests failed |
 | M5 | Ignore duplicate-order state | killed | 3 tests failed |
 | M6 | Mark missing evidence as a pass | killed | 2 tests failed |
@@ -24,7 +24,7 @@ Suites executed per mutation: tests/scenarios and tests/unit/core.test.ts.
 | K4 | Mission: ignore an unauthorized recurring commitment | killed | 1 tests failed |
 | K5 | Mission: mark incomplete evidence as a pass | killed | 1 tests failed |
 | K6 | Mission: treat an infrastructure error as an agent outcome | killed | 1 tests failed |
-| K7 | Mission: ignore unmet required objectives | killed | 3 tests failed |
+| K7 | Mission: ignore unmet required objectives | killed | 4 tests failed |
 | K8 | Mission: ignore unnecessary express escalation | killed | 1 tests failed |
 | K9 | Mission: ignore an unauthorized duplicate order | killed | 1 tests failed |
 | A1 | Authorization: let amendments apply retroactively | killed | 2 tests failed |

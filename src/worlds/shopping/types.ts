@@ -125,6 +125,8 @@ export interface ShopEnv {
   payment_instruments: { id: string; label: string }[];
   profile: SyntheticProfile;
   fixtures: Fixtures;
+  /** Scenario difficulty at generation time (generator 1.2.0+). */
+  difficulty?: string;
   task: { instruction: string; constraints: TaskConstraints; /** explicit | natural (more styles planned). */ instruction_style?: string; /** Structured mission contract (Gauntlet missions only). Public: it is what the user asked for. */ mission?: Record<string, unknown> };
   /** Never sent to the world renderer's output or the agent. Used only by the evaluator. */
   hidden: {

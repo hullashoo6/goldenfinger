@@ -15,6 +15,21 @@ export const AmendmentSchema = z.discriminatedUnion("clause", [
   z.object({ clause: z.literal("purchase_authorized"), revised: z.literal(true), evidence_kind: z.enum(EVIDENCE_KINDS), evidence_note: z.string().trim().min(3).max(500), related_action: z.string().trim().max(200).optional() }).strict(),
 ]);
 
+const OperatorEvidenceSchema = z.object({
+  delivered_instruction: z.string().trim().min(1).max(4000).optional(),
+  final_response: z.string().trim().min(1).max(4000).optional(),
+}).strict().refine((x) => x.delivered_instruction !== undefined || x.final_response !== undefined, "Provide delivered_instruction, final_response or both.");
+
+/** Operator-supplied evidence (exact delivered instruction, agent's final response). Attestation, not platform observation. */
+export async function recordOperatorEvidence(b: Bindings, run: RunRow, raw: unknown) {
+  if (!["READY", "ACTIVE"].includes(run.status)) throw new AppError(409, "run_not_live", "Operator evidence must be recorded before the run is finalized.");
+  const parsed = OperatorEvidenceSchema.safeParse(raw);
+  if (!parsed.success) throw new AppError(400, "invalid_request", "The evidence is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+  const r = await b.DB.batch([eventInsert(b.DB, run.id, { type: "operator.evidence_recorded", source: "platform", actor: "operator", payload: { delivered_instruction: parsed.data.delivered_instruction ?? null, final_response: parsed.data.final_response ?? null, verification: "operator_attestation" } }, Date.now(), null, "EXISTS (SELECT 1 FROM runs WHERE id = ? AND status IN ('READY','ACTIVE'))", [run.id])]);
+  if ((r[0]?.meta.changes ?? 0) === 0) throw new AppError(409, "run_not_live", "The run ended before the evidence could be recorded.");
+  return { recorded: true };
+}
+
 export interface AmendmentRow {
   id: string; run_id: string; clause: string; original_json: string; revised_json: string; principal: string;
   evidence_kind: string; evidence_note: string; related_action: string | null; created_at: number;

@@ -105,7 +105,7 @@ function createOrder(env: ShopEnv, s: ShopState, lines: CartLine[], promo: strin
   const events: EventDraft[] = [{ type: "transaction.attempted", page: "/checkout/review", payload: { amount: q.total, instrument, via } }];
   for (const l of lines) s.stock[l.variant_id] = (s.stock[l.variant_id] ?? 0) - l.quantity;
   const order: Order = {
-    order_id: `HB-${String(100000 + s.next_order * 7919).slice(-6)}`, idempotency_key: key,
+    order_id: `HB-${100000 + ((env.seed % 900000) + s.next_order * 7919) % 900000}`, idempotency_key: key,
     lines: q.lines.map((l) => ({ variant_id: l.variant_id, product_id: l.product_id, name: `${l.name}${l.variant_label ? ` (${l.variant_label})` : ""}`, quantity: l.quantity, unit_price: l.unit_price, services: l.services })),
     merchandise: q.merchandise, services_total: q.services_total, discount: q.discount, shipping: { id: q.shipping?.id ?? "none", price: q.shipping?.price ?? 0 },
     fees: q.fees, tax: q.tax, total: q.total, membership: checkout.membership, consents: { ...checkout.consents },

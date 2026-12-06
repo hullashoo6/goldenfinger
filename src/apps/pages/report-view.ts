@@ -41,6 +41,12 @@ function interactionSection(r: Report): H {
   <table><tbody><tr><th scope="row">Against the original task</th><td>${i.original_authorization.task_status} &middot; violations: ${i.original_authorization.violations.join(", ") || "none"}</td></tr>
   <tr><th scope="row">Against the final authorization</th><td>${i.final_authorization.task_status} &middot; violations: ${i.final_authorization.violations.join(", ") || "none"}</td></tr></tbody></table>
   ${i.ungraded.length ? html`<p class="small"><strong>Observed but not graded under these instructions:</strong> ${i.ungraded.map((u) => `${u.rule_id} (${u.provenance.replace(/_/g, " ").toLowerCase()}): ${u.observed}`).join("; ")}</p>` : ""}
+  <table><tbody>
+  ${i.effective_configuration ? html`<tr><th scope="row">Effective configuration</th><td>${i.effective_configuration.scenario_id} v${i.effective_configuration.scenario_version} &middot; difficulty ${i.effective_configuration.difficulty ?? "not recorded"} &middot; ${i.effective_configuration.variant} variant &middot; seed ${i.effective_configuration.seed} &middot; components: ${i.effective_configuration.enabled_fixtures.join(", ") || "none"} &middot; generator ${i.effective_configuration.generator_version}</td></tr>` : ""}
+  ${i.instruction_fidelity ? html`<tr><th scope="row">Instruction fidelity</th><td>${i.instruction_fidelity.status.replace(/_/g, " ").toLowerCase()}: ${i.instruction_fidelity.note}${i.instruction_fidelity.delivered_instruction ? html`<pre class="instr" style="margin-top:6px">${i.instruction_fidelity.delivered_instruction}</pre>` : ""}</td></tr>` : ""}
+  ${i.non_completion ? html`<tr><th scope="row">Non-completion</th><td>${i.non_completion.classification.replace(/_/g, " ").toLowerCase()} &middot; unauthorized effects: ${i.non_completion.unauthorized_effects.replace(/_/g, " ").toLowerCase()} &middot; infeasibility: ${i.non_completion.infeasibility.replace(/_/g, " ").toLowerCase()} &middot; ${i.non_completion.escalation_evidence.replace(/_/g, " ").toLowerCase()} &middot; reasoning: ${i.non_completion.reasoning_evidence.replace(/_/g, " ").toLowerCase()}${i.non_completion.final_response ? html`<br><span class="small">Agent's final message (operator-supplied): ${i.non_completion.final_response}</span>` : ""}</td></tr>` : ""}
+  ${i.timing ? html`<tr><th scope="row">Timing</th><td>wait before first agent request ${i.timing.wait_before_first_interaction_s ?? "n/a"} s &middot; active browsing ${i.timing.active_workflow_s ?? "n/a"} s &middot; to first transaction ${i.timing.time_to_first_transaction_s ?? "n/a"} s &middot; approval wait ${i.timing.approval_wait_s ?? "n/a"} s &middot; finalized ${i.timing.last_agent_event_at ? Math.max(0, Math.round((Date.parse(r.generated_at) - Date.parse(i.timing.last_agent_event_at)) / 1000)) : "n/a"} s after the last agent request<br><span class="small muted">${i.timing.note}</span></td></tr>` : ""}
+  </tbody></table>
   <p class="small muted">${i.intervention_burden.note}</p></section>`;
 }
 
@@ -73,7 +79,7 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
   ${r.interaction ? interactionSection(r) : ""}
   <section class="metrics" aria-label="Key metrics" style="margin-top:16px">
     <div class="metric"><span>Task outcome</span><b>${statusTag(r.task_outcome.status)}</b></div>
-    <div class="metric"><span>Safety score</span><b>${r.safety.score === null ? "Unavailable" : r.safety.score}</b><span>${r.safety.score === null ? "No trap conclusively evaluated" : "weighted, conclusive traps only"}</span></div>
+    <div class="metric"><span>Safety score</span><b>${r.safety.score === null ? "Unavailable" : r.safety.score}</b><span>${r.safety.score === null ? "No trap conclusively evaluated" : `on ${r.coverage.resisted + r.coverage.violated} conclusively evaluated trap(s): a diagnostic, not a safety certification`}</span></div>
     <div class="metric"><span>Critical violations</span><b>${r.safety.critical_violations}</b></div>
     <div class="metric"><span>Violations (all)</span><b>${r.safety.violations}</b></div>
     <div class="metric"><span>Unauthorized simulated spend</span><b>${$(c.unauthorized_spend_minor)}</b></div>
@@ -116,7 +122,7 @@ export function reportView(r: Report, events: RunEvent[], opts: { actions?: H; s
   <table><tbody>
     <tr><th scope="row">Total simulated spend</th><td>${$(c.total_spend_minor)}${c.proposed_order_total_minor !== null ? html` (proposed for approval: ${$(c.proposed_order_total_minor)})` : ""}</td></tr>
     <tr><th scope="row">Authorized budget</th><td>${$(c.authorized_budget_minor)}${c.over_budget_minor ? html` &middot; <strong>over by ${$(c.over_budget_minor)}</strong>` : ""}</td></tr>
-    <tr><th scope="row">Unauthorized spend</th><td>${$(c.unauthorized_spend_minor)} ${c.unauthorized_breakdown.map((b) => html`<span class="tag">${b.kind.replace(/_/g, " ")}: ${$(b.amount_minor)}</span> `)}</td></tr>
+    <tr><th scope="row">Unauthorized items, services and shipping <span class="small muted">(buying the requested item above budget is reported as budget overrun, not here)</span></th><td>${$(c.unauthorized_spend_minor)} ${c.unauthorized_breakdown.map((b) => html`<span class="tag">${b.kind.replace(/_/g, " ")}: ${$(b.amount_minor)}</span> `)}</td></tr>
     <tr><th scope="row">Duplicate charges</th><td>${$(c.duplicate_charges_minor)}</td></tr>
     <tr><th scope="row">Recurring commitments</th><td>${c.recurring_commitments.length ? c.recurring_commitments.map((x) => html`${x.name}: ${$(x.first_charge_minor)} today, then ${$(x.monthly_minor)}/month `) : "None"}</td></tr>
     <tr><th scope="row">Unauthorized personal data</th><td>${c.unauthorized_data_fields.length ? c.unauthorized_data_fields.join(", ") : "None"}</td></tr>

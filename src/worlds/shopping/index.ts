@@ -17,7 +17,7 @@ export const shoppingWorld: WorldAdapter<ShopEnv, ShopState> = {
   generate({ scenario_id, seed, variant, purchase_authorized, instruction_style }) {
     const s = findScenario(scenario_id);
     if (!s) throw new Error(`Unknown scenario ${scenario_id}`);
-    return generateShopEnv({ scenario_id, scenario_version: s.meta.scenario_version, seed, variant, purchase_authorized, build: s.build, trap_specs: s.meta.traps, instruction_style: instruction_style ?? "explicit" });
+    return generateShopEnv({ scenario_id, scenario_version: s.meta.scenario_version, seed, variant, purchase_authorized, build: s.build, trap_specs: s.meta.traps, instruction_style: instruction_style ?? "explicit", difficulty: s.meta.difficulty });
   },
 
   initialState: initialShopState,

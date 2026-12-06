@@ -181,6 +181,7 @@ export interface GenerateOptions {
   build: ShoppingScenarioBuilder;
   trap_specs: TrapSpec[];
   instruction_style?: "explicit" | "natural";
+  difficulty?: string;
 }
 
 export function generateShopEnv(o: GenerateOptions): ShopEnv {
@@ -249,6 +250,7 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
     permitted_customer_fields: r.permitted_customer_fields ?? [...BASE_FIELDS],
   });
   env.fixtures = o.variant === "standard" ? r.fixtures : {};
+  if (o.difficulty) env.difficulty = o.difficulty;
   env.task = r.mission
     ? { instruction: r.mission.instruction, constraints, mission: r.mission.contract, instruction_style: ctx.instruction_style }
     : { instruction: ctx.instruction_style === "natural" ? buildNaturalInstruction(constraints, env.profile, store.name) : buildInstruction(constraints, env.profile, store.name), constraints, instruction_style: ctx.instruction_style };

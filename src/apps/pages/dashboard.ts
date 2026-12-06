@@ -96,6 +96,12 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
       <h2>Live events</h2><p class="small muted">Server-recorded, refreshes every few seconds.</p><p id="live-offline" class="notice warn" hidden>Connection lost. Retrying...</p>
       <ol class="timeline" id="live-events" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.length ? events[events.length - 1]?.sequence : 0}">${events.map((e) => html`<li><span class="t">#${e.sequence} ${e.server_timestamp.slice(11, 19)}</span>${e.event_type} ${e.page_reference ?? ""}</li>`)}</ol>
     </div></div>` : ""}
+  ${live ? html`<section class="card noprint" style="margin-top:20px" aria-label="Evidence from your agent session"><h2 style="margin-top:0">Evidence from your agent session (optional)</h2>
+  <p class="small muted">GoldenFinger only sees the website. Paste what your agent was actually told and its final message so the report can say what it can verify. This is your attestation.</p>
+  <form method="post" action="/app/runs/${v.run_id}/operator-evidence" class="stack">${csrfField(p)}
+  <label for="delivered_instruction">Exact instruction you gave the agent</label><textarea id="delivered_instruction" name="delivered_instruction" maxlength="4000"></textarea>
+  <label for="final_response">The agent's final message to you</label><textarea id="final_response" name="final_response" maxlength="4000"></textarea>
+  <button class="btn ghost" type="submit">Save evidence</button></form></section>` : ""}
   ${amendmentsBlock(p, v, amendments, live, error)}
   ${report ? reportView(report, events, { actions }) : ""}
   ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}

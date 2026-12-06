@@ -14,7 +14,7 @@ import {
   abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, WORLDS, type RunRow,
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
-import { createAmendment, listAmendments } from "../platform/amendments.ts";
+import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
 import { DOCS } from "../generated/docs.ts";
 import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
 import { openapi } from "./openapi.ts";
@@ -293,6 +293,18 @@ export function createControlApp() {
     }
     return c.redirect(`/app/runs/${run.id}`, 303);
   });
+  app.post("/app/runs/:id/operator-evidence", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const f = await guardedForm(c, p);
+    const body = { ...(f.delivered_instruction?.trim() ? { delivered_instruction: f.delivered_instruction } : {}), ...(f.final_response?.trim() ? { final_response: f.final_response } : {}) };
+    try {
+      await recordOperatorEvidence(c.env, run, body);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/runs/${run.id}?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+    return c.redirect(`/app/runs/${run.id}`, 303);
+  });
   app.post("/app/runs/:id/abort", async (c) => {
     const { p, run } = await loadOwned(c);
     await guardedForm(c, p);
@@ -442,6 +454,7 @@ export function createControlApp() {
   });
   api.get("/runs/:id/amendments", async (c) => c.json({ amendments: await listAmendments(c.env, await apiRun(c)) }));
   api.post("/runs/:id/amendments", async (c) => c.json(await createAmendment(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
+  api.post("/runs/:id/operator-evidence", async (c) => c.json(await recordOperatorEvidence(c.env, await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
     await deleteRun(c.env, await apiRun(c));
     return c.body(null, 204);

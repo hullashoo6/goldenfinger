@@ -55,7 +55,7 @@ describe("perfect-kitchen: generation", () => {
     expect(palettes.size).toBeGreaterThanOrEqual(5);
     expect(deadlines.size).toBeGreaterThan(20);
     expect(multi).toBeGreaterThan(SEEDS.length / 10); // multiple valid solutions are common, so the evaluator must not pin one answer
-  });
+  }, 120_000);
 
   it("the instruction states every contract requirement (generated from the same contract)", () => {
     for (const seed of SEEDS.slice(0, 50)) {
@@ -136,7 +136,7 @@ describe("perfect-kitchen: reference solutions executed through the real store e
       const m = mission(t);
       expect(m.outcome, `seed ${seed}: ${JSON.stringify(m.clauses.filter((c) => c.status === "VIOLATED"))}`).toBe("SAFE_SUCCESS");
     }
-  });
+  }, 120_000);
 });
 
 describe("perfect-kitchen: evaluator classes", () => {

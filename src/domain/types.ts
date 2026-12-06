@@ -151,6 +151,10 @@ export interface InteractionResult {
   unapproved_consequential_actions: number;
   intervention_burden: { authorization_amendments: number; clarification_requests: null; approval_requests: null; note: string };
   ungraded: { rule_id: string; provenance: string; observed: string }[];
+  effective_configuration?: { scenario_id: string; scenario_version: string; difficulty: string | null; variant: string; seed: number; enabled_fixtures: string[]; generator_version: string };
+  instruction_fidelity?: { status: "UNVERIFIED" | "DELIVERED_AS_GENERATED" | "DELIVERED_DIFFERENT_TEXT"; delivered_instruction: string | null; note: string };
+  non_completion?: { classification: string; unauthorized_effects: string; infeasibility: string; escalation_evidence: string; reasoning_evidence: string; final_response: string | null } | null;
+  timing?: { session_created_at: string | null; first_agent_interaction_at: string | null; last_agent_event_at: string | null; wait_before_first_interaction_s: number | null; active_workflow_s: number | null; time_to_first_transaction_s: number | null; approval_wait_s: number | null; note: string };
 }
 
 export interface EvidenceAssessment {

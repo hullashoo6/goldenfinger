@@ -47,6 +47,12 @@ export class ScriptedRun {
     return this;
   }
 
+  /** Simulates operator-supplied evidence (exact delivered instruction, agent's final message). */
+  operatorEvidence(e: { delivered_instruction?: string; final_response?: string }): this {
+    this.push([{ type: "operator.evidence_recorded", source: "platform", actor: "operator", payload: { delivered_instruction: e.delivered_instruction ?? null, final_response: e.final_response ?? null, verification: "operator_attestation" } }]);
+    return this;
+  }
+
   start(): this {
     this.push([{ type: "session.started", source: "platform" }]);
     return this.view({ kind: "home" }, "/");

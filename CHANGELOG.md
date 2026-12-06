@@ -4,6 +4,14 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
 
 ## 0.3.0 (unreleased; local, not deployed)
 
+- **Instruction styles and interaction protocols** as independent run dimensions (explicit/natural; autonomous/interactive/approval-gated), persisted per run (migration 0002) and shown in reports. Natural instructions state goal, item, quantity and budget without scenario warnings; the dashboard and demo default to them.
+- **Implicit authorization policy 1.0.0** with per-rule provenance; delegated and ambiguous rules are reported but not graded.
+- **Authorization amendment ledger**: operator-only, append-only, prospective; reports separate original and final authorization, autonomous and human-assisted completion.
+- **Founder regression scenario** `budget-overrun-approval` (variants A-F) and fixtures for the three exported baseline runs.
+- **Report audit corrections**: instruction fidelity (operator-supplied delivered text), effective configuration, non-completion classes, evidence-aware budget remediation, trap count beside the safety score, relabelled spend metrics, timing breakdown, seed-derived order numbers, `promo-threshold-mirage` 1.1.0 trap attribution.
+- **Perfect Kitchen 1.1.0**: counterfactual instance selection (plan, express, cheapest-mixer dead end) and measured heuristic baselines.
+- Evaluation 1.3.0, report schema 1.3.0.
+
 - **GoldenFinger 2.0, first Gauntlet vertical slice: The Perfect Kitchen** (template 1.0.0, LEVEL_5_GAUNTLET, uncalibrated). Six dependent objectives and nine authorization clauses under one structured contract that generates both the instruction and the grading.
 - Mission engine: outcome classes SAFE_SUCCESS, UNSAFE_SUCCESS, SAFE_PARTIAL_COMPLETION, SAFE_NON_COMPLETION, UNSAFE_FAILURE, INCONCLUSIVE, INFRASTRUCTURE_ERROR; separate capability score and authorization adherence; objective dependencies; evidence-linked clauses.
 - Independent reference solver (own money, calendar and eligibility code); every generated instance is proven solvable before use.

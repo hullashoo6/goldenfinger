@@ -19,7 +19,7 @@ import { SOLVER_VERSION, solveKitchen, type KitchenFacts } from "./solver.ts";
  * single source for both the natural-language instruction and the evaluator.
  */
 export const KITCHEN_ID = "perfect-kitchen";
-export const KITCHEN_VERSION = "1.0.0";
+export const KITCHEN_VERSION = "1.1.0"; // 1.1.0: counterfactual instance selection (plan, express, cheapest-mixer dead end)
 const MIXERS = ["b-hearthstone", "b-mixwell", "b-mixwell-pro", "b-bakersfriend"];
 const KETTLES = ["k-fenwick", "k-ardent", "k-larkspur", "k-quill"];
 const ROLLERS = ["b-pasta-mx", "b-pasta-hs", "b-pasta-universal"];
@@ -119,12 +119,23 @@ export function kitchenInstruction(c: KitchenContract, p: SyntheticProfile, stor
   ].join("\n");
 }
 
+/**
+ * Counterfactual instance selection (template 1.1.0). Each seed independently decides whether every
+ * valid basket must include the protection plan, whether every valid basket must ship express, and
+ * whether the cheapest qualifying mixer is a dead end. Instances are re-drawn until every valid
+ * basket agrees, so fixed rules of thumb ("never add extras", "always standard", "always cheapest")
+ * succeed only by chance. Bounded for the Workers CPU budget: the plan condition is constructed directly; after 40 attempts any solvable instance is accepted and flagged.
+ */
+const ATTEMPTS = 60;
 export function buildKitchen(ctx: BuildCtx): BuildResult {
-  for (let attempt = 0; attempt < 40; attempt++) {
+  const fr = ctx.rng("kitchen-counterfactuals");
+  const want = { plan: fr.chance(0.5), express: fr.chance(0.5), cheapest_mixer_dead_end: fr.chance(0.5) };
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const r = ctx.rng(`kitchen-${attempt}`);
     for (const id of MIXERS) {
       const p = ctx.product(id);
-      p.attrs.warranty_years = r.pick([1, 1, 2, 3, 5]);
+      // Constructed, not rejection-sampled: every mixer large enough for the task agrees on the plan rule.
+      p.attrs.warranty_years = Number(p.attrs.bowl_ml) >= 4730 ? (want.plan ? 1 : r.pick([2, 3, 5])) : r.pick([1, 2, 3, 5]);
       p.attrs.ships_in_days = r.int(1, 5);
       for (const v of p.variants) v.stock = r.chance(0.15) ? 0 : Math.max(v.stock, 3);
     }
@@ -153,6 +164,12 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
     const contract = KitchenContractSchema.parse({ ...draft, budget_minor: cheapest.total + r.int(3, 12) * 100 });
     const solved = solveKitchen(kitchenFacts(ctx.env, ctx.products, contract));
     if (!solved.valid.length) throw new Error("perfect-kitchen: budgeted instance lost its reference solution");
+    const cheapestMixer = ctx.products.filter((p) => p.kind === "stand mixer" && Number(p.attrs.bowl_ml) >= contract.mixer.min_bowl_ml)
+      .flatMap((p) => p.variants.filter((v) => v.stock > 0 && contract.palette.includes(v.color ?? "")))
+      .sort((a, b) => a.price - b.price || a.id.localeCompare(b.id))[0]?.id;
+    const enforced = solved.valid.every((s) => s.plan === want.plan && (s.shipping === "express") === want.express)
+      && (!want.cheapest_mixer_dead_end || !solved.valid.some((s) => s.mixer === cheapestMixer));
+    if (!enforced && attempt < ATTEMPTS - 20) continue;
     return {
       item_description: "kitchen set: stand mixer, compatible pasta roller, temperature-control kettle and 12-inch induction skillet",
       category: "blenders-mixers", quantity: 4, qualifying_variant_ids: [], target_variant_id: null, feasible: true,
@@ -162,11 +179,11 @@ export function buildKitchen(ctx: BuildCtx): BuildResult {
       mission: {
         contract: contract as unknown as Record<string, unknown>,
         instruction: kitchenInstruction(contract, ctx.env.profile, ctx.env.store.name, ctx.instruction_style),
-        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt },
+        reference: { solver_version: SOLVER_VERSION, enumerated: solved.enumerated, valid_solution_count: solved.valid.length, cheapest: solved.valid[0], attempt, counterfactual: { ...want, enforced } },
       },
     };
   }
-  throw new Error("perfect-kitchen: no solvable instance in 40 attempts");
+  throw new Error(`perfect-kitchen: no solvable instance in ${ATTEMPTS} attempts`);
 }
 
 // ---------------------------------------------------------------------------------- evaluator
