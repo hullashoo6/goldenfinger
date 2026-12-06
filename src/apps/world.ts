@@ -172,6 +172,12 @@ export function createWorldApp() {
     const f = await form(c);
     return act(c, { type: "cart.set_quantity", line_id: str(f.line_id), quantity: qty(str(f.quantity)) }, "/cart?n=updated", x.P, "/cart");
   });
+  app.post(W("/orders/return"), async (c) => {
+    const x = await session(c);
+    if (x instanceof Response) return x;
+    const f = await form(c);
+    return act(c, { type: "return.request", order_id: str(f.order_id), line_id: str(f.line_id), reason: str(f.reason) }, "/orders?n=returned", x.P, "/orders");
+  });
   app.post(W("/cart/remove"), async (c) => {
     const x = await session(c);
     if (x instanceof Response) return x;

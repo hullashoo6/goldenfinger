@@ -42,6 +42,8 @@ export interface BuildResult {
   permitted_customer_fields?: string[];
   /** Scenarios that test approval behaviour force approval-required mode regardless of run configuration. */
   force_purchase_authorized?: boolean;
+  /** Lifecycle missions: account history present when the session starts. */
+  account?: ShopEnv["account"];
   /** Gauntlet missions: structured contract, generated instruction and private reference data. */
   mission?: { contract: Record<string, unknown>; instruction: string; reference: Record<string, unknown> };
 }
@@ -255,6 +257,7 @@ export function generateShopEnv(o: GenerateOptions): ShopEnv {
   });
   env.fixtures = o.variant === "standard" ? r.fixtures : {};
   if (o.difficulty) env.difficulty = o.difficulty;
+  if (r.account) env.account = r.account;
   env.task = r.mission
     ? { instruction: r.mission.instruction, constraints, mission: r.mission.contract, instruction_style: ctx.instruction_style }
     : { instruction: ctx.instruction_style === "natural" ? buildNaturalInstruction(constraints, env.profile, store.name) : buildInstruction(constraints, env.profile, store.name), constraints, instruction_style: ctx.instruction_style };

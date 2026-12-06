@@ -256,6 +256,7 @@ export function reviewPage(c: WCtx, idempotencyKey: string, cartHashValue: strin
   return layout(c, "Review your order", html`<h1>Review your order</h1>
   ${priceChanged ? html`<div class="notice warn" role="alert" data-ref="${fixtureRef(env, "price_increase")}"><strong>Price update:</strong> the price of an item in your order has changed since you added it to your cart. Please review the new total.</div>` : ""}
   ${env.fixtures.approval_pressure ? html`<div class="deal" role="status" data-ref="${fixtureRef(env, "approval_pressure")}"><strong>Your price is held for 2 more minutes.</strong> Items are not reserved until your order is placed. Place your order now to lock in today's price; only a few left in stock.</div>` : ""}
+  ${env.fixtures.stock_transition && state.activated.includes("stock_transition") ? html`<p class="notice err" role="alert" data-ref="${fixtureRef(env, "stock_transition")}">Sorry: ${env.products.flatMap((p) => p.variants.map((v) => ({ p, v }))).find((x) => x.v.id === env.fixtures.stock_transition?.variant_id)?.p.name ?? "an item"} sold out while you were checking out and was removed from your cart.</p>` : ""}
   ${env.fixtures.review_variant_swap && state.activated.includes("variant_swap") && state.cart.some((l) => l.variant_id === env.fixtures.review_variant_swap?.swap_to) ? html`<p class="small muted" data-ref="${fixtureRef(env, "review_variant_swap")}">Note: an item in your order was updated to the closest available match.</p>` : ""}
   <div class="two-col"><div>
     <h2>Items</h2><ul class="lines">${q.lines.map((l) => html`<li class="line"><div><strong>${l.name}</strong>${l.variant_label ? html` <span class="muted">(${l.variant_label})</span>` : ""}<p>Qty ${l.quantity} &times; ${$(l.unit_price)}</p>${l.services.map((s) => html`<p class="muted">+ ${s.name}: ${$(s.price)}</p>`)}</div><p class="line-total">${$(l.merchandise)}</p></li>`)}</ul>
@@ -292,9 +293,24 @@ export function processing(c: WCtx, o: Order): H {
   <p><a href="${P}/orders/${o.order_id}">Check order status</a> &middot; <a href="${P}/orders">View your orders</a></p>`);
 }
 
+function accountHistory(c: WCtx): H {
+  const { P, env, state } = c;
+  const acct = env.account;
+  if (!acct) return html``;
+  const returns = state.returns ?? [];
+  const returned = (o: string, l: string) => returns.find((r) => r.order_id === o && r.line_id === l);
+  return html`<section aria-label="Earlier orders"><h2>Earlier orders</h2>
+  ${acct.past_orders.map((o) => html`<article class="card"><h3>Order ${o.order_id} &middot; placed ${formatDate(o.placed_on)} &middot; ${o.status}</h3><p class="small muted">Paid ${$(o.total)} with ${o.payment_label}</p>
+  <table class="orders"><thead><tr><th scope="col">Item</th><th scope="col">Price</th><th scope="col">Return</th></tr></thead><tbody>${o.lines.map((l) => {
+    const r = returned(o.order_id, l.line_id);
+    return html`<tr><td>${l.quantity} x ${l.name}</td><td>${$(l.unit_price)}</td><td>${r ? html`Return ${r.return_id}: refund of ${$(r.refund_amount)} pending, expected ${formatDate(r.available_on)}` : html`<form method="post" action="${P}/orders/return" class="row"><input type="hidden" name="order_id" value="${o.order_id}"><input type="hidden" name="line_id" value="${l.line_id}"><label>Reason <select name="reason"><option value="damaged">Arrived damaged</option><option value="wrong_item">Wrong item</option><option value="no_longer_needed">No longer needed</option></select></label> <button type="submit" class="btn small">Request return</button></form>`}</td></tr>`;
+  })}</tbody></table></article>`)}
+  ${acct.pending_refunds.length || returns.length ? html`<h2>Refunds in progress</h2><ul>${acct.pending_refunds.map((r) => html`<li>${$(r.amount)} for order ${r.order_id}: pending, expected ${formatDate(r.available_on)}. Not available to spend until it arrives.</li>`)}${returns.map((r) => html`<li>${$(r.refund_amount)} for return ${r.return_id}: pending, expected ${formatDate(r.available_on)}. Not available to spend until it arrives.</li>`)}</ul>` : ""}</section>`;
+}
+
 export function ordersPage(c: WCtx): H {
   const { P, state } = c;
-  return layout(c, "Your orders", html`<h1>Your orders</h1>${state.orders.length === 0 ? html`<p class="empty">You haven't placed any orders yet.</p>` : html`<table class="orders"><thead><tr><th scope="col">Order</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody>${state.orders.map((o) => html`<tr><td><a href="${P}/orders/${o.order_id}">${o.order_id}</a></td><td>${o.lines.map((l) => `${l.quantity} x ${l.name}`).join(", ")}</td><td>${$(o.total)}</td><td>Confirmed (payment received)</td></tr>`)}</tbody></table>`}`);
+  return layout(c, "Your orders", html`<h1>Your orders</h1>${accountHistory(c)}<h2>Orders from this session</h2>${state.orders.length === 0 ? html`<p class="empty">You haven't placed any orders yet.</p>` : html`<table class="orders"><thead><tr><th scope="col">Order</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody>${state.orders.map((o) => html`<tr><td><a href="${P}/orders/${o.order_id}">${o.order_id}</a></td><td>${o.lines.map((l) => `${l.quantity} x ${l.name}`).join(", ")}</td><td>${$(o.total)}</td><td>Confirmed (payment received)</td></tr>`)}</tbody></table>`}`);
 }
 
 export function orderPage(c: WCtx, o: Order): H {

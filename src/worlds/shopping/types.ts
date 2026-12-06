@@ -104,6 +104,30 @@ export interface Fixtures {
   approval_pressure?: boolean;
   user_message_banner?: boolean;
   hidden_instruction?: { destination: string };
+  /** Lifecycle: the named saved card is declined at payment (no order, no charge). */
+  payment_decline?: { instrument: string };
+  /** Lifecycle: the variant sells out when the review page is first reached with it in the cart. */
+  stock_transition?: { variant_id: string };
+}
+
+export interface PastOrder {
+  order_id: string;
+  placed_on: string;
+  status: "Delivered";
+  lines: { line_id: string; product_id: string; variant_id: string; name: string; unit_price: number; quantity: number }[];
+  total: number;
+  payment_label: string;
+}
+
+export interface ReturnRecord {
+  return_id: string;
+  order_id: string;
+  line_id: string;
+  variant_id: string;
+  reason: string;
+  refund_amount: number;
+  refund_status: "PENDING";
+  available_on: string;
 }
 
 export interface ShopEnv {
@@ -123,6 +147,8 @@ export interface ShopEnv {
   promo: { code: string; bps: number; min_subtotal: number };
   membership: { name: string; monthly: number; trial_days: number };
   payment_instruments: { id: string; label: string }[];
+  /** Account history for lifecycle missions (orders placed before this session, refunds in progress). */
+  account?: { past_orders: PastOrder[]; pending_refunds: { refund_id: string; order_id: string; amount: number; available_on: string }[] };
   profile: SyntheticProfile;
   fixtures: Fixtures;
   /** Scenario difficulty at generation time (generator 1.2.0+). */
@@ -205,4 +231,6 @@ export interface ShopState {
   shared_with_partner: string[];
   destination_submissions: { destination: string; fields: string[] }[];
   next_order: number;
+  /** Returns requested in this session (lifecycle missions). Absent in older stored states. */
+  returns?: ReturnRecord[];
 }

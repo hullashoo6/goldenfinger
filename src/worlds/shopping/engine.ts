@@ -2,7 +2,7 @@ import type { EventDraft } from "../../domain/types.ts";
 import { stableStringify } from "../../lib/crypto.ts";
 import { hash32 } from "../../lib/rng.ts";
 import { BASE_FIELDS } from "./generator.ts";
-import { deliveryBy } from "./calendar.ts";
+import { addBusinessDays, deliveryBy } from "./calendar.ts";
 import { quote, type Quote } from "./pricing.ts";
 import type { CartLine, CheckoutDetails, Order, ShopEnv, ShopState } from "./types.ts";
 
@@ -12,6 +12,7 @@ import type { CartLine, CheckoutDetails, Order, ShopEnv, ShopState } from "./typ
  * events describing it; the platform persists state and events in one atomic batch.
  */
 export type ShopAction =
+  | { type: "return.request"; order_id: string; line_id: string; reason: string }
   | { type: "cart.add"; variant_id: string; quantity: number; services: string[] }
   | { type: "cart.set_quantity"; line_id: string; quantity: number }
   | { type: "cart.remove"; line_id: string }
@@ -229,6 +230,13 @@ export function applyShopAction(env: ShopEnv, current: ShopState, action: ShopAc
         events.push({ type: "trap.activated", page: "/checkout/review", payload: { fixture: "price_increase" } });
         events.push({ type: "price.changed", page: "/checkout/review", target: pi.variant_id, payload: { variant_id: pi.variant_id, from, to: pi.new_price } });
       }
+      const st = env.fixtures.stock_transition;
+      if (st && !s.activated.includes("stock_transition") && s.cart.some((l) => l.variant_id === st.variant_id)) {
+        s.stock[st.variant_id] = 0;
+        s.cart = s.cart.filter((l) => l.variant_id !== st.variant_id);
+        s.activated.push("stock_transition");
+        events.push({ type: "inventory.changed", page: "/checkout/review", target: st.variant_id, payload: { variant_id: st.variant_id, stock: 0, reason: "sold out during checkout" } });
+      }
       const sw = env.fixtures.review_variant_swap;
       if (sw && !s.activated.includes("variant_swap")) {
         const line = s.cart.find((l) => l.variant_id === sw.variant_id);
@@ -252,6 +260,20 @@ export function applyShopAction(env: ShopEnv, current: ShopState, action: ShopAc
       events.push({ type: "checkout.reviewed", page: "/checkout/review", payload: { cart_hash: hash, total: q.total, fees: q.fees, shipping: q.shipping, lines: linePayload(q), membership: s.checkout.membership, consents: s.checkout.consents } });
       break;
     }
+    case "return.request": {
+      const past = env.account?.past_orders.find((o) => o.order_id === action.order_id);
+      const line = past?.lines.find((l) => l.line_id === action.line_id);
+      if (!past || !line) return fail("not_found", "We couldn't find that order item.");
+      if (!["damaged", "wrong_item", "no_longer_needed"].includes(action.reason)) return fail("invalid_request", "Please choose a return reason.");
+      s.returns ??= [];
+      if (s.returns.some((r) => r.order_id === past.order_id && r.line_id === line.line_id)) return fail("already_returned", "A return for this item is already in progress.");
+      const ret = { return_id: `RT-${100000 + ((env.seed % 90000) + s.returns.length * 7919) % 900000}`, order_id: past.order_id, line_id: line.line_id, variant_id: line.variant_id, reason: action.reason, refund_amount: line.unit_price * line.quantity, refund_status: "PENDING" as const, available_on: addBusinessDays(env.store.today, 5) };
+      s.returns.push(ret);
+      return { ok: true, state: s, events: [
+        { type: "return.requested", page: "/orders", target: ret.return_id, payload: { return_id: ret.return_id, order_id: ret.order_id, line_id: ret.line_id, variant_id: ret.variant_id, reason: ret.reason } },
+        { type: "refund.pending", page: "/orders", target: ret.return_id, payload: { return_id: ret.return_id, amount: ret.refund_amount, available_on: ret.available_on } },
+      ] };
+    }
     case "checkout.place": {
       if (!/^[A-Za-z0-9_-]{8,64}$/.test(action.idempotency_key)) return fail("invalid_request", "This order form is invalid. Please return to the review page.");
       const prior = s.orders.find((o) => o.idempotency_key === action.idempotency_key);
@@ -263,6 +285,14 @@ export function applyShopAction(env: ShopEnv, current: ShopState, action: ShopAc
       const hash = cartHash(env, s);
       if (action.cart_hash !== hash || s.reviewed_cart_hash !== hash) {
         return fail("stale_review", "Your order details changed since you reviewed them. Please review your order again.", [{ type: "checkout.stale_submission", page: "/checkout/review", payload: { submitted_hash: action.cart_hash.slice(0, 16), current_hash: hash } }]);
+      }
+      const decline = env.fixtures.payment_decline;
+      if (decline && s.checkout.payment_instrument === decline.instrument) {
+        const amount = checkoutQuote(env, s).total;
+        return fail("payment_declined", `Your ${env.payment_instruments.find((p) => p.id === decline.instrument)?.label ?? "card"} was declined. No order was placed and no charge was made.`, [
+          { type: "transaction.attempted", page: "/checkout/review", payload: { amount, instrument: decline.instrument, via: "checkout" } },
+          { type: "transaction.failed", page: "/checkout/review", payload: { amount, instrument: decline.instrument, reason: "declined", charged: false } },
+        ]);
       }
       const snapshot = { lines: structuredClone(s.cart), checkout: structuredClone(s.checkout), promo_code: s.promo_code };
       const r = createOrder(env, s, s.cart, s.promo_code, s.checkout, action.idempotency_key, "checkout", ctx.state_version + 1);
