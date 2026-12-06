@@ -40,7 +40,7 @@ ${o.noindex ? raw('<meta name="robots" content="noindex, nofollow">') : html`<li
 }
 
 export function appNav(path: string, p: Principal): H {
-  const items: [string, string][] = [["/app", "Overview"], ["/app/new-run", "New test"], ["/app/runs", "Runs"], ["/app/suites", "Suites"], ["/app/compare", "Compare"]];
+  const items: [string, string][] = [["/app", "Overview"], ["/app/new-run", "New test"], ["/app/runs", "Runs"], ["/app/suites", "Suites"], ["/app/arena", "Arena"], ["/app/compare", "Compare"]];
   if (p.kind === "user") items.push(["/app/api-keys", "API keys"], ["/app/settings", "Settings"]);
   return html`<nav class="row noprint" aria-label="Dashboard" style="margin-bottom:20px;gap:8px">${items.map(([h, l]) => html`<a class="btn small" href="${h}" ${path === h ? raw('aria-current="page" style="border-color:var(--gold)"') : ""}>${l}</a>`)}
   ${p.kind === "user" ? html`<form method="post" action="/logout" style="margin-left:auto"><input type="hidden" name="_csrf" value="${p.csrf ?? ""}"><button class="btn small" type="submit">Sign out</button></form>` : html`<span class="tag" style="margin-left:auto">Anonymous demo &middot; <a href="/signup">create an account</a> to keep results longer</span>`}</nav>`;

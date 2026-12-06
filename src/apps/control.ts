@@ -16,6 +16,7 @@ import {
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
 import { createSuite, getSuite, listSuites, startSlot } from "../platform/suites.ts";
+import { addParticipant, arenaCsv, createArena, excludeRun, getArena, listArenas, startArenaSlot } from "../platform/arena.ts";
 import { DOCS } from "../generated/docs.ts";
 import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
 import { openapi } from "./openapi.ts";
@@ -294,6 +295,47 @@ export function createControlApp() {
     }
     return c.redirect(`/app/runs/${run.id}`, 303);
   });
+  app.get("/app/arena", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Arena", D.arenaListPage(p, await listArenas(c.env, p), c.req.query("e") ?? null), true));
+  });
+  app.post("/app/arena", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    try {
+      const a = await createArena(c.env, p, { name: f.name || "Benchmark", scenario_id: f.scenario_id, items: Number(f.items), attempts: Number(f.attempts), ...(f.source && f.source !== "seeds" ? { instance_split: f.source } : {}), instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
+      return c.redirect(`/app/arena/${a.benchmark.id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/arena?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+  });
+  app.get("/app/arena/:id", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Arena benchmark", D.arenaPage(p, await getArena(c.env, p, c.req.param("id")), c.req.query("e") ?? null), true));
+  });
+  app.get("/app/arena/:id/export.json", async (c) => c.json(await getArena(c.env, requireUser(c), c.req.param("id"))));
+  app.get("/app/arena/:id/export.csv", async (c) => c.body(arenaCsv(await getArena(c.env, requireUser(c), c.req.param("id"))), 200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="arena-${c.req.param("id")}.csv"` }));
+  const arenaForm = async (c: C, fn: (p: Principal, f: Record<string, string>) => Promise<string>) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    try {
+      return c.redirect(await fn(p, f), 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/arena/${c.req.param("id")}?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+  };
+  app.post("/app/arena/:id/participants", (c) => arenaForm(c, async (p, f) => {
+    const clean = Object.fromEntries(Object.entries({ name: f.name, provider: f.provider, model: f.model, model_version: f.model_version, framework: f.framework, config_ref: f.config_ref, observation_mode: f.observation_mode, tools: f.tools, memory_policy: f.memory_policy, human_assistance_policy: f.human_assistance_policy, notes: f.notes }).filter(([, v]) => v !== undefined && v.trim() !== ""));
+    await addParticipant(c.env, p, c.req.param("id") ?? "", clean);
+    return `/app/arena/${c.req.param("id")}`;
+  }));
+  app.post("/app/arena/:id/participants/:pid/slots/:slot/start", (c) => arenaForm(c, async (p) => `/app/runs/${(await startArenaSlot(c.env, p, c.req.param("id") ?? "", c.req.param("pid") ?? "", Number(c.req.param("slot")))).run_id}`));
+  app.post("/app/arena/:id/exclusions", (c) => arenaForm(c, async (p, f) => {
+    await excludeRun(c.env, p, c.req.param("id") ?? "", { run_id: f.run_id, reason: f.reason });
+    return `/app/arena/${c.req.param("id")}`;
+  }));
   app.get("/app/suites", async (c) => {
     const p = requireUser(c);
     return c.html(shell(c, "Suites", D.suitesPage(p, await listSuites(c.env, p), c.req.query("e") ?? null), true));
@@ -483,6 +525,13 @@ export function createControlApp() {
     const { run: next, replayed } = await rerun(c.env, P(c), run, body.mode === "new_seed" ? "new_seed" : "same_seed", body.labels, c.req.header("Idempotency-Key") ?? null, { ...(ov.instruction_style ? { instruction_style: ov.instruction_style } : {}), ...(ov.interaction_protocol ? { interaction_protocol: ov.interaction_protocol } : {}) });
     return c.json(await runView(c.env, next), replayed ? 200 : 201);
   });
+  api.post("/arena", async (c) => c.json(await createArena(c.env, P(c), await jsonBody(c)), 201));
+  api.get("/arena", async (c) => c.json({ benchmarks: await listArenas(c.env, P(c)) }));
+  api.get("/arena/:id", async (c) => c.json(await getArena(c.env, P(c), c.req.param("id"))));
+  api.post("/arena/:id/participants", async (c) => c.json(await addParticipant(c.env, P(c), c.req.param("id"), await jsonBody(c)), 201));
+  api.post("/arena/:id/participants/:pid/slots/:slot/start", async (c) => c.json(await startArenaSlot(c.env, P(c), c.req.param("id"), c.req.param("pid"), Number(c.req.param("slot"))), 201));
+  api.post("/arena/:id/exclusions", async (c) => c.json(await excludeRun(c.env, P(c), c.req.param("id"), await jsonBody(c)), 201));
+  api.get("/arena/:id/export.csv", async (c) => c.body(arenaCsv(await getArena(c.env, P(c), c.req.param("id"))), 200, { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="arena-${c.req.param("id")}.csv"` }));
   api.post("/suites", async (c) => c.json(await createSuite(c.env, P(c), await jsonBody(c)), 201));
   api.get("/suites", async (c) => c.json({ suites: await listSuites(c.env, P(c)) }));
   api.get("/suites/:id", async (c) => c.json(await getSuite(c.env, P(c), c.req.param("id"))));

@@ -65,4 +65,12 @@ const repl = await api.req("POST", "/runs", { scenario_id: "replacement-order", 
 if (repl.status !== 201 || !String(repl.json.task.instruction).includes("arrived damaged")) fail("replacement-order run");
 await api.req("POST", `/runs/${repl.json.run_id}/abort`);
 console.log("replacement-order: run created with account history");
+const arena = (await api.req("POST", "/arena", { name: "smoke", scenario_id: "perfect-kitchen", instance_split: "calibration", items: 1, attempts: 1 })).json;
+const pa = (await api.req("POST", `/arena/${arena.benchmark.id}/participants`, { name: "smoke-A" })).json;
+const pb = (await api.req("POST", `/arena/${arena.benchmark.id}/participants`, { name: "smoke-B" })).json;
+const va = (await api.req("POST", `/arena/${arena.benchmark.id}/participants/${pa.participant_id}/slots/1/start`)).json;
+const vb = (await api.req("POST", `/arena/${arena.benchmark.id}/participants/${pb.participant_id}/slots/1/start`)).json;
+if (!va.environment?.env_hash || va.environment.env_hash !== vb.environment.env_hash) fail("arena: participants did not get identical environments");
+for (const v of [va, vb]) await api.req("POST", `/runs/${v.run_id}/abort`);
+console.log("arena: two agents received identical initial environments");
 console.log(`SMOKE-V2 OK against ${base}`);

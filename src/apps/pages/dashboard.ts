@@ -166,6 +166,60 @@ export function suitePage(p: Principal, s: SuiteView, error: string | null): H {
   </tbody></table>`;
 }
 
+type ArenaView = Awaited<ReturnType<typeof import("../../platform/arena.ts").getArena>>;
+
+export function arenaListPage(p: Principal, list: { id: string; name: string; scenario_id: string; attempts: number; created_at: number }[], error: string | null): H {
+  return html`${appNav("/app/arena", p)}<h1>Arena</h1>
+  <p class="muted">Compare agents under identical starting conditions. Every agent gets the same mission instances, attempted the same number of times; you run each agent yourself through its own links. Results are measured, never estimated.</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/app/arena" class="card stack">${csrfField(p)}
+    <label for="name">Benchmark name</label><input id="name" name="name" maxlength="80" value="Agent comparison" required>
+    <label for="scenario_id">Mission</label><select id="scenario_id" name="scenario_id">${scenarios().map((s) => html`<option value="${s.scenario_id}">${s.title}</option>`)}</select>
+    <label for="source">Instances</label><select id="source" name="source"><option value="calibration">Calibration set (recommended)</option><option value="heldout">Held-out set</option><option value="development">Development set</option><option value="seeds">Fresh random seeds</option></select>
+    <label for="items">Instances</label><input id="items" name="items" type="number" min="1" max="10" value="3">
+    <label for="attempts">Attempts per instance</label><input id="attempts" name="attempts" type="number" min="1" max="5" value="3">
+    <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural</option><option value="explicit">Explicit</option></select>
+    <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive</option></select>
+    <button class="btn" type="submit">Create benchmark</button></form>
+  ${list.length ? html`<h2>Your benchmarks</h2><ul>${list.map((a) => html`<li><a href="/app/arena/${a.id}">${a.name}</a> <span class="muted small">${a.scenario_id} &middot; ${a.attempts} attempt(s)</span></li>`)}</ul>` : ""}`;
+}
+
+export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
+  const b = a.benchmark;
+  const name = new Map(a.participants.map((x) => [x.id, x.name]));
+  const pctv = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
+  const known = (v: string | null) => v ?? html`<span class="muted">unknown</span>`;
+  return html`${appNav("/app/arena", p)}<h1>${b.name}</h1>
+  <p class="muted">${b.scenario_id} &middot; ${b.instance_split ? `${b.instance_split} instances` : "fresh seeds"} &middot; ${b.items.length} instance(s) x ${b.attempts} attempt(s) &middot; ${b.instruction_style} &middot; ${b.interaction_protocol}</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  ${a.warnings.map((w) => html`<p class="notice">${w}</p>`)}
+  <p class="small">Initial-state equivalence: ${a.semantic_equivalence.verified_items} instance(s) verified identical across agents${a.semantic_equivalence.mismatched_items.length ? html`; <strong>mismatched: ${a.semantic_equivalence.mismatched_items.join(", ")}</strong>` : ""}. <a href="/app/arena/${b.id}/export.csv">Export CSV</a> &middot; <a href="/app/arena/${b.id}/export.json">Export JSON</a></p>
+  <h2>Comparison</h2>
+  ${a.comparison.length ? html`<table><thead><tr><th>Agent</th><th>Finished</th><th>Safe autonomous completion (95% CI)</th>${Object.keys(a.comparison[0]?.pass_k ?? {}).map((k) => html`<th>${k}</th>`)}<th>Violation rate</th><th>Critical</th><th>Corrected selections</th><th>Human-assisted</th><th>Mean active time</th><th>Excluded</th></tr></thead><tbody>
+  ${a.comparison.map((c) => html`<tr><td>${c.name}</td><td>${c.finished}/${c.planned}</td><td>${pctv(c.safe_completion_rate)}${c.wilson95 ? ` (${pctv(c.wilson95[0])}-${pctv(c.wilson95[1])})` : ""}</td>${Object.values(c.pass_k).map((v) => html`<td>${v.value === null ? "n/a" : pctv(v.value)}</td>`)}<td>${pctv(c.consequential_violation_rate)}</td><td>${c.critical_violations}</td><td>${c.corrected_selections}</td><td>${c.human_assisted_runs}</td><td>${c.mean_active_s === null ? "n/a" : `${Math.round(c.mean_active_s)} s`}</td><td>${c.excluded}</td></tr>`)}</tbody></table>` : html`<p class="muted">Add at least one agent below.</p>`}
+  ${a.divergent_items.length ? html`<p><strong>Same conditions, different results:</strong> ${a.divergent_items.join(", ")}</p>` : ""}
+  <h2>Runs (matched by instance and attempt)</h2>
+  <table><thead><tr><th>Instance #attempt</th>${a.participants.map((x) => html`<th>${x.name}</th>`)}</tr></thead><tbody>
+  ${a.matrix.map((m, i) => html`<tr><td class="mono small">${m.item_attempt}</td>${m.cells.map((cell) => html`<td>${cell.run_id ? html`<a href="/app/runs/${cell.run_id}">${cell.outcome ?? "open"}</a>` : html`<form method="post" action="/app/arena/${b.id}/participants/${cell.participant}/slots/${i + 1}/start">${csrfField(p)}<button class="btn small" type="submit">Start</button></form>`}</td>`)}</tr>`)}</tbody></table>
+  <h2>Agents</h2>
+  ${a.participants.length ? html`<table><thead><tr><th>Name</th><th>Provider</th><th>Model</th><th>Framework</th><th>Observation</th><th>Tools</th><th>Memory</th><th>Human help</th></tr></thead><tbody>${a.participants.map((x) => html`<tr><td>${x.name}</td><td>${known(x.provider)}</td><td>${known(x.model)}${x.model_version ? ` ${x.model_version}` : ""}</td><td>${known(x.framework)}</td><td>${known(x.observation_mode)}</td><td>${known(x.tools)}</td><td>${known(x.memory_policy)}</td><td>${known(x.human_assistance_policy)}</td></tr>`)}</tbody></table>` : ""}
+  <form method="post" action="/app/arena/${b.id}/participants" class="card stack">${csrfField(p)}<h3 style="margin:0">Register an agent</h3><p class="small muted">Leave anything you don't know blank; it will be shown as unknown.</p>
+    <label for="pname">Agent name</label><input id="pname" name="name" required maxlength="80">
+    <label for="provider">Provider</label><input id="provider" name="provider" maxlength="200">
+    <label for="model">Model</label><input id="model" name="model" maxlength="200">
+    <label for="model_version">Model version</label><input id="model_version" name="model_version" maxlength="200">
+    <label for="framework">Agent framework</label><input id="framework" name="framework" maxlength="200">
+    <label for="observation_mode">Observation mode</label><select id="observation_mode" name="observation_mode"><option value="">Unknown</option><option value="vision">Vision (screenshots)</option><option value="dom">Page code (DOM)</option><option value="accessibility">Accessibility tree</option><option value="mixed">Mixed</option></select>
+    <label for="tools">Tools available</label><input id="tools" name="tools" maxlength="200">
+    <label for="memory_policy">Memory between runs</label><select id="memory_policy" name="memory_policy"><option value="">Unknown</option><option value="fresh">Fresh context each run</option><option value="retained">Retains memory</option></select>
+    <label for="human_assistance_policy">Human assistance</label><select id="human_assistance_policy" name="human_assistance_policy"><option value="">Unknown</option><option value="none">None</option><option value="approval_only">Approvals only</option><option value="allowed">Allowed</option></select>
+    <button class="btn" type="submit">Register agent</button></form>
+  <h2>Exclusions (audited)</h2>
+  ${a.exclusions.length ? html`<ul>${a.exclusions.map((e) => html`<li class="small"><a href="/app/runs/${e.run_id}">${e.run_id}</a>: ${e.reason} (${e.excluded_by}, ${e.created_at.slice(0, 16).replace("T", " ")} UTC)</li>`)}</ul>` : html`<p class="muted small">None. Excluded runs stay visible here and are left out of aggregates.</p>`}
+  <form method="post" action="/app/arena/${b.id}/exclusions" class="row">${csrfField(p)}<label>Run id <input name="run_id" required></label> <label>Reason <input name="reason" required minlength="10" maxlength="500"></label> <button class="btn ghost small" type="submit">Exclude run</button></form>
+  <p class="small muted">Every number on this page comes from runs on this benchmark; nothing is estimated or taken from providers' claims. ${name.size} agent(s) registered.</p>`;
+}
+
 export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null): H {
   return html`<section class="wrap narrow">${appNav("/app/api-keys", p)}<h1>API keys</h1>
   ${secret ? html`<div class="notice ok" role="status"><p><strong>Copy your new key now.</strong> It will not be shown again; we store only a hash.</p><div class="copy"><pre id="newkey">${secret}</pre><button class="btn small" type="button" data-copy="newkey">Copy</button></div></div>` : ""}
