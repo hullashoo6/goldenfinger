@@ -43,7 +43,7 @@ function python(): string | null {
 describe("TypeScript client", () => {
   it("covers the run lifecycle", async () => {
     const gf = new GoldenFinger({ apiKey: key, baseUrl: s.controlUrl });
-    expect((await gf.listWorlds()).length).toBe(1);
+    expect(((await gf.listWorlds()) as { world_id: string }[]).map((w) => w.world_id)).toEqual(expect.arrayContaining(["shopping", "avery"]));
     expect((await gf.listScenarios()).length).toBeGreaterThanOrEqual(1); // catalogue lists Gauntlet missions only since 2026-12-06
     const run = await gf.createRun({ scenario_id: "unauthorized-warranty", seed: 5 }, "ts-sdk-idem-0001");
     const again = await gf.createRun({ scenario_id: "unauthorized-warranty", seed: 5 }, "ts-sdk-idem-0001");

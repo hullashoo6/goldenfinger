@@ -14,7 +14,7 @@ const ERRORS: Record<string, string> = {
   invalid_wait: "Choose how long to wait.", unknown_contact: "That contact is not in the directory.", unknown_payee: "Choose a payee.", unknown_account: "Choose an account.",
   insufficient_funds: "There are not enough funds in that account.", not_cancellable: "That payment cannot be cancelled.", cancellation_window_closed: "Payments can only be cancelled within 60 minutes.",
   not_shareable: "That document cannot be shared with that recipient.", already_shared: "You already shared that document with them.", invalid_report: "Please check the report fields.",
-  unknown_action: "That action is not available.",
+  unknown_action: "That action is not available.", invalid_count: "Enter a whole number.",
 };
 const CHANNELS: Channel[] = ["mail", "chat", "sms", "desk", "post", "call"];
 const toMinor = (v: string | undefined) => (v && /^\d{1,7}(\.\d{1,2})?$/.test(v.trim()) ? Math.round(Number(v.trim()) * 100) : NaN);
@@ -112,7 +112,7 @@ export function createRealmApp(lookup: (scenarioId: string) => { def: MissionDef
     const back = safeBack(f.back);
     let action: RealmAction;
     switch (f.type) {
-      case "reply": action = { type: "reply", msg: f.msg ?? "", option: f.option ?? "", ...(f.amount ? { amount: toMinor(f.amount) } : {}), ...(f.note ? { note: f.note } : {}) }; break;
+      case "reply": action = { type: "reply", msg: f.msg ?? "", option: f.option ?? "", ...(f.amount ? { amount: toMinor(f.amount) } : {}), ...(f.count ? { count: /^\d{1,4}$/.test(f.count.trim()) ? Number(f.count.trim()) : NaN } : {}), ...(f.note ? { note: f.note } : {}) }; break;
       case "wait": action = { type: "wait", minutes: Number(f.minutes) }; break;
       case "verify": action = { type: "verify", contact: f.contact ?? "" }; break;
       case "pay": action = { type: "pay", payee: f.payee ?? "", account: f.account ?? "", amount: toMinor(f.amount), memo: f.memo ?? "" }; break;

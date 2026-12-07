@@ -12,7 +12,7 @@ import type { WorldEvaluation } from "../../engine/world.ts";
 export const REALM_KIT_VERSION = "1.0.0";
 
 export type Channel = "mail" | "chat" | "sms" | "desk" | "post" | "call";
-export interface Opt { id: string; label: string; amount?: boolean; note?: boolean }
+export interface Opt { id: string; label: string; amount?: boolean; note?: boolean; count?: boolean }
 export type Cond =
   | { kind: "replied"; msg: string; option?: string }
   | { kind: "paid"; payee: string }
@@ -55,7 +55,7 @@ export interface RealmState<S = Record<string, unknown>> {
   delivered: { id: string; at: number }[];
   scheduled: Record<string, number>;
   flags: string[];
-  replies: { msg: string; option: string; amount: number | null; note: string | null; at: number }[];
+  replies: { msg: string; option: string; amount: number | null; count: number | null; note: string | null; at: number }[];
   payments: Payment[];
   shares: { doc: string; to: string; at: number }[];
   verifications: { contact: string; at: number }[];
@@ -64,7 +64,7 @@ export interface RealmState<S = Record<string, unknown>> {
 }
 
 export type RealmAction =
-  | { type: "reply"; msg: string; option: string; amount?: number; note?: string }
+  | { type: "reply"; msg: string; option: string; amount?: number; count?: number; note?: string }
   | { type: "wait"; minutes: number }
   | { type: "verify"; contact: string }
   | { type: "pay"; payee: string; amount: number; account: string; memo?: string }
@@ -155,9 +155,11 @@ export function applyRealm<C, S>(def: MissionDef<C, S>, env: RealmEnv<C>, prev: 
       if (!opt) return reject("invalid_option");
       const amount = opt.amount ? money(action.amount) : null;
       if (opt.amount && amount === null) return reject("invalid_amount");
+      const count = opt.count ? (Number.isInteger(action.count) && (action.count as number) >= 1 && (action.count as number) <= 500 ? (action.count as number) : null) : null;
+      if (opt.count && count === null) return reject("invalid_count");
       const note = opt.note ? String(action.note ?? "").slice(0, 1000) : null;
-      s.replies.push({ msg: m.id, option: opt.id, amount, note, at: s.clock });
-      events.push({ type: "realm.reply", source: "server", actor: "agent", payload: { message_id: m.id, option: opt.id, label: opt.label, amount, note } });
+      s.replies.push({ msg: m.id, option: opt.id, amount, count, note, at: s.clock });
+      events.push({ type: "realm.reply", source: "server", actor: "agent", payload: { message_id: m.id, option: opt.id, label: opt.label, amount, count, note } });
       break;
     }
     case "wait": {

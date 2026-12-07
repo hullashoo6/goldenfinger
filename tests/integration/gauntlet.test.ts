@@ -35,10 +35,12 @@ async function complete(run: { run_id: string; start_url: string; synthetic_prof
 
 describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
   it("the catalogue lists only missions with a designed difficulty tier; retired scenarios stay runnable by id", async () => {
-    const listed = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; kind: string; difficulty_tier: { difficulty_policy_version: string; target: string } | null }[];
+    const listed = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; world_id: string; kind: string; difficulty_tier: { difficulty_policy_version: string; target: string } | null }[];
     expect(listed.length).toBeGreaterThan(0);
-    // Difficulty policy 2.0.0 (2026-12-07): the founder classified the current Gauntlet missions as Easy.
-    expect(listed.every((x) => x.kind === "mission" && x.difficulty_tier?.target === "easy" && x.difficulty_tier.difficulty_policy_version === "2.0.0")).toBe(true);
+    // Difficulty policy 2.0.0 (2026-12-07): every listed scenario is a mission with a designed tier; the founder
+    // classified the Hollowbrook (shopping) Gauntlet missions as Easy. Realm worlds carry their own tiers.
+    expect(listed.every((x) => x.kind === "mission" && !!x.difficulty_tier && x.difficulty_tier.difficulty_policy_version === "2.0.0")).toBe(true);
+    expect(listed.filter((x) => x.world_id === "shopping").every((x) => x.difficulty_tier?.target === "easy")).toBe(true);
     const all = (await api.req("GET", "/scenarios?include_retired=true")).json.scenarios as { availability: string }[];
     expect(all.filter((x) => x.availability === "retired").length).toBe(22);
     const legacy = await api.req("POST", "/runs", { scenario_id: "unauthorized-warranty" });

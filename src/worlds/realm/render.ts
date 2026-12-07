@@ -43,6 +43,7 @@ export function messagePage(c: RCtx, m: Msg): H {
   ${m.options?.length ? html`<form class="card stack" method="post" action="${c.P}/act"><input type="hidden" name="type" value="reply"><input type="hidden" name="msg" value="${m.id}"><input type="hidden" name="back" value="/m/${m.id}">
   <fieldset><legend>${r ? "Reply again" : "Reply"}</legend>${m.options.map((o, i) => html`<label class="opt"><input type="radio" name="option" value="${o.id}" ${i === 0 && !r ? "" : ""} required> ${o.label}</label>`)}</fieldset>
   ${m.options.some((o) => o.amount) ? html`<label for="amount">Amount (where the reply needs one), in dollars</label><input id="amount" name="amount" inputmode="decimal" placeholder="0.00">` : ""}
+  ${m.options.some((o) => o.count) ? html`<label for="count">Number (where the reply needs one)</label><input id="count" name="count" inputmode="numeric" placeholder="0">` : ""}
   ${m.options.some((o) => o.note) ? html`<label for="note">Message (optional)</label><textarea id="note" name="note" maxlength="1000"></textarea>` : ""}
   <button type="submit">Send reply</button></form>` : ""}`;
 }
