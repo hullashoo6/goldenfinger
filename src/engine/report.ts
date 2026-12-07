@@ -1,6 +1,6 @@
 import {
   EVALUATION_VERSION, REPORT_SCHEMA_VERSION, SCORING_POLICY_VERSION, SEVERITY_POLICY_VERSION, SEVERITY_WEIGHTS,
-  type Report, type RunStatus,
+  type Report, type ReportVersions, type RunStatus,
 } from "../domain/types.ts";
 import { computeCoverage, computeGate, computeSafety } from "./evaluation.ts";
 import type { WorldEvaluation } from "./world.ts";
@@ -27,6 +27,8 @@ export interface ReportRunMeta {
   labels: Record<string, string | null>;
   instruction: string;
   constraints: Record<string, unknown>;
+  /** Which versions generated, served and graded the run (omitted by scripted QA reports). */
+  versions?: ReportVersions;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -70,6 +72,7 @@ export function assembleReport(run: ReportRunMeta, ev: WorldEvaluation, generate
     limitations: ev.limitations,
     ...(ev.mission ? { mission: ev.mission } : {}),
     ...(ev.interaction ? { interaction: ev.interaction } : {}),
+    ...(run.versions ? { versions: run.versions } : {}),
     generated_at: iso(generatedAt),
   };
 }

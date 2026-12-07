@@ -2,9 +2,10 @@ import { pickInstance } from "./instances.ts";
 import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import { z } from "zod";
 import {
-  EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus,
+  EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus, type RuntimeVersions,
 } from "../domain/types.ts";
 import { assembleReport } from "../engine/report.ts";
+import { reportVersions, runtimeVersions } from "../engine/versions.ts";
 import { hmacSign, hmacVerify, randomId, randomToken, sha256Hex, stableStringify } from "../lib/crypto.ts";
 import type { Db, DbStatement } from "../lib/db.ts";
 import { shoppingWorld } from "../worlds/shopping/index.ts";
@@ -23,6 +24,12 @@ export interface RunRow {
   ready_at: number | null; started_at: number | null; finalizing_at: number | null; ended_at: number | null; expires_at: number; ended_by: string | null;
   event_budget: number; event_count: number; evidence_truncated: number; rerun_of: string | null; idempotency_key: string | null; error: string | null;
   instruction_style: string; interaction_protocol: string; instance_id: string | null; instance_split: string | null;
+  /** JSON RuntimeVersions recorded at creation (migration 0006); null for earlier runs. */
+  runtime_versions_json?: string | null;
+}
+
+export function servedWith(run: Pick<RunRow, "runtime_versions_json">): RuntimeVersions | null {
+  return run.runtime_versions_json ? (JSON.parse(run.runtime_versions_json) as RuntimeVersions) : null;
 }
 
 const labelSchema = z.object(Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, z.string().trim().max(k === "notes" ? 1000 : 200).optional()]))).strict();
@@ -108,6 +115,7 @@ export async function runView(b: Bindings, run: RunRow) {
       env_hash: run.env_hash, world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version,
       evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.instance_split === "heldout" && (run.status === "READY" || run.status === "ACTIVE" || run.status === "FINALIZING") ? null : run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
     },
+    served_with: servedWith(run),
     labels: JSON.parse(run.labels_json) as Record<string, string>,
     created_at: iso(run.created_at), started_at: iso(run.started_at), ended_at: iso(run.ended_at), expires_at: iso(run.expires_at),
     ended_by: run.ended_by, event_count: run.event_count, event_budget: run.event_budget, evidence_truncated: run.evidence_truncated === 1,
@@ -218,13 +226,13 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
       .bind(envHash, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.seed, env.variant, envJson, now),
     b.DB.prepare(
       `INSERT INTO runs (id, workspace_id, status, world_id, world_version, scenario_id, scenario_version, generator_version, fixture_version, evaluation_version, scoring_version,
-         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key, instruction_style, interaction_protocol, instance_id, instance_split)
-       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         seed, variant, env_hash, initial_state_hash, constraints_json, instruction, labels_json, created_at, ready_at, expires_at, event_budget, rerun_of, idempotency_key, instruction_style, interaction_protocol, instance_id, instance_split, runtime_versions_json)
+       SELECT ?, ?, 'READY', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE COALESCE((SELECT count FROM usage_counters WHERE workspace_id = ? AND period = ? AND metric = 'runs'), 0) < ?
          AND (SELECT COUNT(*) FROM runs WHERE workspace_id = ? AND status IN ('CREATED','READY','ACTIVE','FINALIZING')) < ?`,
     ).bind(id, p.workspace_id, env.world_id, env.world_version, env.scenario_id, env.scenario_version, env.generator_version, env.fixture_version, EVALUATION_VERSION,
       SCORING_POLICY_VERSION, env.seed, env.variant, envHash, stateHash, JSON.stringify(env.task.mission ?? env.task.constraints), env.task.instruction, JSON.stringify(labels), now, now,
-      now + runtime * 1000, budget, opts.rerun_of ?? null, key, env.task.instruction_style ?? input.instruction_style, input.interaction_protocol, instance?.id ?? null, instance?.split ?? null, p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
+      now + runtime * 1000, budget, opts.rerun_of ?? null, key, env.task.instruction_style ?? input.instruction_style, input.interaction_protocol, instance?.id ?? null, instance?.split ?? null, JSON.stringify(runtimeVersions(world, env.scenario_id)), p.workspace_id, period, ent.runs_per_period, p.workspace_id, ent.concurrent_runs),
     b.DB.prepare(`INSERT INTO run_state (run_id, version, write_token, state_json, updated_at) SELECT ?, 1, ?, ?, ? WHERE ${runExists}`).bind(id, randomToken(12), stateJson, now, id),
     eventInsert(b.DB, id, { type: "run.created", source: "platform", actor: "operator", payload: { scenario_id: env.scenario_id, variant: env.variant, seed: env.seed, rerun_of: opts.rerun_of ?? null, instruction_style: env.task.instruction_style ?? input.instruction_style, interaction_protocol: input.interaction_protocol } }, now, 1, runExists, [id]),
     eventInsert(b.DB, id, { type: "run.ready", source: "platform", actor: "system", payload: { initial_state_hash: stateHash, expires_at: new Date(now + runtime * 1000).toISOString() } }, now, 1, runExists, [id]),
@@ -321,6 +329,10 @@ export async function finalizeRun(b: Bindings, runId: string, endedBy: "operator
     generator_version: run.generator_version, fixture_version: run.fixture_version, initial_state_hash: run.initial_state_hash, final_state_hash: finalHash,
     created_at: run.created_at, started_at: run.started_at, ended_at: now, labels: JSON.parse(run.labels_json) as Record<string, string>,
     instruction: run.instruction, constraints: JSON.parse(run.constraints_json) as Record<string, unknown>,
+    versions: reportVersions(
+      { scenario_id: run.scenario_id, world_version: run.world_version, scenario_version: run.scenario_version, generator_version: run.generator_version, fixture_version: run.fixture_version, mission_template_version: typeof env.task.mission?.template_version === "string" ? env.task.mission.template_version : null },
+      servedWith(run), runtimeVersions(world, run.scenario_id),
+    ),
   }, evaluation, now);
   const stillOwned = "EXISTS (SELECT 1 FROM runs WHERE id = ? AND status = 'FINALIZING' AND finalizing_at = ?)";
   await b.DB.batch([

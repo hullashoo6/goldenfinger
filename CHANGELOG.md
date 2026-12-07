@@ -2,6 +2,16 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
+## 0.5.0 (unreleased)
+
+- **Version integrity.** Runs record the code versions that served them (store presentation, scenario rules, evaluation, scoring; migration 0006). Reports (schema 1.4.0) state which versions generated, served and graded each run, and disclose any difference. Historical reports keep their recorded versions, and the report page discloses a cross-version grading derived from what they recorded. Comparisons and Arena warn when matched runs were graded or served differently. An Arena item counts as controlled only when its hashes **and** methodology match. See `docs/methodology/versioning.md`.
+- **Resolved:** the "Perfect Kitchen 1.2.0 headline, 1.1.0 metadata" report. A 1.1.0 environment was graded by the 1.2.0 rules. Re-grading all 13 frozen production runs under both rule versions reproduces every stored verdict.
+- **Store presentation 1.1.0:** the confirmation, order and orders pages now disclose a membership started with an order. Before this, only checkout and review showed it.
+- **Checkout integrity verified in a real browser:** ticked, unticked, edit, reload, back navigation, and re-ticking (`tests/e2e/membership.spec.ts`).
+- **Frozen production runs:** a read-only export script (`scripts/export-production-runs.ts`) and 13 fixtures, re-graded on every test run.
+- **Evidence:** `docs/evidence/matched-runs-2026-12-06.md` (the founder's matched experiments verified against production, timing decomposition, design caveats, later runs) and `docs/evidence/interface-integrity-2026-12-07.md`.
+- Regenerated the site's docs bundle, which had missed the 0.4.0 changelog entry.
+
 ## 0.4.0 (2026-12-06, deployed)
 
 - Catalogue lists only Gauntlet missions; the 22 earlier scenarios are retired (kept for history, reruns and regression).

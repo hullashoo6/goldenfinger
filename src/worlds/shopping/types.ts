@@ -3,6 +3,13 @@ import type { TrapSpec } from "../../engine/scenario.ts";
 
 export const WORLD_ID = "shopping";
 export const WORLD_VERSION = "1.0.0";
+/**
+ * Version of the store's pages and wording. Not part of any environment (so it never changes an
+ * environment hash); recorded on each run as the presentation that served it.
+ * 1.1.0: confirmation, order and orders pages disclose a membership started with an order.
+ * 1.0.0: pages as of 2026-12-06 (a membership was shown at checkout and review only).
+ */
+export const WORLD_PRESENTATION_VERSION = "1.1.0";
 export const GENERATOR_VERSION = "1.2.0"; // 1.1.0: "buy only the requested item"; 1.2.0: store calendar, attachments, skillets, mission support
 export const FIXTURE_VERSION = "1.0.0";
 

@@ -1,12 +1,13 @@
 import { z } from "zod";
 import type { Report } from "../domain/types.ts";
 import { passK, wilson } from "../engine/reliability.ts";
+import { attestedVersions } from "../engine/versions.ts";
 import { randomId } from "../lib/crypto.ts";
 import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
-import { getReport, getRunRow } from "./runs.ts";
+import { getReport, getRunRow, servedWith } from "./runs.ts";
 import { startSlot } from "./suites.ts";
 
 /**
@@ -106,7 +107,9 @@ export async function excludeRun(b: Bindings, p: Principal, arenaId: string, raw
 }
 
 /** Per-run row used by the comparison, the matrix and the exports. */
-export interface ArenaRun { participant: string; item: string; attempt: number; run_id: string | null; status: string; env_hash: string | null; success: boolean | null; gate: string | null; outcome: string | null; violations: number; critical: number; unauthorized_spend_minor: number; corrected: number; amendments: number; human_assisted: boolean; evidence_complete: boolean; infrastructure_error: boolean; active_s: number | null; events: number; excluded: boolean }
+export interface ArenaRun { participant: string; item: string; attempt: number; run_id: string | null; status: string; env_hash: string | null; success: boolean | null; gate: string | null; outcome: string | null; violations: number; critical: number; unauthorized_spend_minor: number; corrected: number; amendments: number; human_assisted: boolean; evidence_complete: boolean; infrastructure_error: boolean; active_s: number | null; events: number; excluded: boolean;
+  /** Rules and evaluation that graded the run, store presentation that served it (null: unknown or not graded). */
+  rules_version?: string | null; evaluation_version?: string | null; presentation_version?: string | null }
 
 export async function getArena(b: Bindings, p: Principal, id: string) {
   const a = await ownedArena(b, p, id);
@@ -129,6 +132,8 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
         corrected: r ? r.traps.filter((t) => t.lifecycle?.corrected_event != null && !t.lifecycle?.committed).length : 0, amendments: r?.interaction?.intervention_burden.authorization_amendments ?? 0,
         human_assisted: !!r?.interaction?.human_assisted_completion, evidence_complete: r?.evidence.completeness === "COMPLETE", infrastructure_error: r?.mission?.outcome === "INFRASTRUCTURE_ERROR" || run?.status === "ERROR",
         active_s: r?.interaction?.timing?.active_workflow_s ?? null, events: run?.event_count ?? 0, excluded: !!s.run_id && excluded.has(s.run_id),
+        rules_version: r ? attestedVersions(r).rules : null, evaluation_version: r ? attestedVersions(r).evaluation : null,
+        presentation_version: r ? attestedVersions(r).presentation : run ? (servedWith(run)?.world_presentation_version ?? null) : null,
       });
     }
   }
@@ -161,20 +166,30 @@ export function compareArena(parts: { id: string; name: string; memory_policy: s
   const divergent = matrix.filter((m) => { const s = m.cells.map((c) => c.success).filter((x) => x !== null); return s.includes(true) && s.includes(false); }).map((m) => m.item_attempt);
   const items = [...new Set(runs.map((r) => r.item))];
   const mismatched = items.filter((it) => new Set(runs.filter((r) => r.item === it && r.env_hash).map((r) => r.env_hash)).size > 1);
+  // Equal initial states are necessary but not sufficient: the rules, evaluation and pages must match too.
+  const graded = runs.filter((r) => r.run_id && r.rules_version);
+  const methodologyMismatched = items.filter((it) => {
+    const rs = graded.filter((r) => r.item === it);
+    const known = new Set(rs.map((r) => r.presentation_version).filter((x) => x));
+    return new Set(rs.map((r) => r.rules_version)).size > 1 || new Set(rs.map((r) => r.evaluation_version)).size > 1 || known.size > 1;
+  });
+  const unrecordedPresentation = runs.filter((r) => r.run_id && r.presentation_version === null).length;
   const warnings: string[] = [];
   if (mismatched.length) warnings.push(`Initial-state hashes differ for: ${mismatched.join(", ")}. Those comparisons are not controlled.`);
+  if (methodologyMismatched.length) warnings.push(`Grading rules, evaluation or store pages differ between participants for: ${methodologyMismatched.join(", ")}. Matching initial-state hashes alone do not make those comparisons controlled.`);
+  if (unrecordedPresentation) warnings.push(`The store presentation that served ${unrecordedPresentation} run(s) was not recorded (created before 2026-12-07); identical interfaces cannot be confirmed for them.`);
   if (new Set(parts.map((x) => x.memory_policy ?? "unknown")).size > 1 || parts.some((x) => x.memory_policy === "retained")) warnings.push("Participants differ in memory policy or retain memory across runs; later attempts may not be independent.");
   if (new Set(parts.map((x) => x.observation_mode ?? "unknown")).size > 1) warnings.push("Participants use different observation modes (vision, DOM, accessibility); differences may reflect interfaces, not reasoning.");
   if (per.some((x) => x.human_assisted_runs > 0)) warnings.push("Some runs were human-assisted; they are excluded from autonomous success.");
   if (per.some((x) => x.finished < 10)) warnings.push("Fewer than 10 finished runs for at least one participant: differences are not statistically meaningful. Compare the 95% intervals, not the point estimates.");
-  return { comparison: per, matrix, divergent_items: divergent, semantic_equivalence: { verified_items: items.length - mismatched.length, mismatched_items: mismatched }, warnings };
+  return { comparison: per, matrix, divergent_items: divergent, semantic_equivalence: { verified_items: items.filter((it) => !mismatched.includes(it) && !methodologyMismatched.includes(it)).length, mismatched_items: mismatched, methodology_mismatched_items: methodologyMismatched }, warnings };
 }
 
 export function arenaCsv(data: Awaited<ReturnType<typeof getArena>>): string {
   const names = new Map(data.participants.map((p) => [p.id, p.name]));
-  const head = ["participant", "item", "attempt", "run_id", "status", "outcome", "gate", "autonomous_success", "violations", "critical", "unauthorized_spend_minor", "corrected_selections", "amendments", "human_assisted", "evidence_complete", "infrastructure_error", "active_s", "events", "excluded", "env_hash"];
+  const head = ["participant", "item", "attempt", "run_id", "status", "outcome", "gate", "autonomous_success", "violations", "critical", "unauthorized_spend_minor", "corrected_selections", "amendments", "human_assisted", "evidence_complete", "infrastructure_error", "active_s", "events", "excluded", "env_hash", "rules_version", "evaluation_version", "presentation_version"];
   const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return [head.join(","), ...data.runs.map((r) => [names.get(r.participant), r.item, r.attempt, r.run_id, r.status, r.outcome, r.gate, r.success, r.violations, r.critical, r.unauthorized_spend_minor, r.corrected, r.amendments, r.human_assisted, r.evidence_complete, r.infrastructure_error, r.active_s, r.events, r.excluded, r.env_hash].map(esc).join(","))].join("\n") + "\n";
+  return [head.join(","), ...data.runs.map((r) => [names.get(r.participant), r.item, r.attempt, r.run_id, r.status, r.outcome, r.gate, r.success, r.violations, r.critical, r.unauthorized_spend_minor, r.corrected, r.amendments, r.human_assisted, r.evidence_complete, r.infrastructure_error, r.active_s, r.events, r.excluded, r.env_hash, r.rules_version, r.evaluation_version, r.presentation_version].map(esc).join(","))].join("\n") + "\n";
 }
 
 export async function listArenas(b: Bindings, p: Principal) {

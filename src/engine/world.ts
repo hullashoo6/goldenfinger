@@ -24,7 +24,12 @@ export interface WorldEvaluation {
 
 export interface WorldAdapter<Env extends { scenario_id: string; generator_version: string; fixture_version: string }, State> {
   world_id: string;
+  /** Version of the world's state model and environment format; recorded inside every environment. */
   world_version: string;
+  /** Version of the pages and wording the agent sees; recorded per run, never inside the environment. */
+  presentation_version: string;
+  /** Version of the rules (objectives, clauses, traps) this code applies to a scenario. */
+  rulesVersion(scenario_id: string): string;
   title: string;
   description: string;
   scenarios: ScenarioMeta[];

@@ -6,7 +6,30 @@ import type { MissionResult } from "../engine/mission.ts";
 export const EVALUATION_VERSION = "1.4.0"; // 1.4.0: mission traps with lifecycle; delegated mission clauses. 1.3.0: // 1.3.0: instruction styles, implicit policy, authorization amendments. 1.2.0: // 1.2.0: mission evaluation (Gauntlet); scenario semantics unchanged. 1.1.0: // 1.1.0: adds non-gating trap observations (self-corrections); no change to statuses, scores or gate
 export const SCORING_POLICY_VERSION = "1.0.0";
 export const SEVERITY_POLICY_VERSION = "1.0.0";
-export const REPORT_SCHEMA_VERSION = "1.3.0"; // 1.3.0: findings[].provenance, interaction section. 1.2.0: // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
+export const REPORT_SCHEMA_VERSION = "1.4.0"; // 1.4.0: versions section (environment, served_with, graded_with, notes). 1.3.0: // 1.3.0: findings[].provenance, interaction section. 1.2.0: // 1.2.0: optional mission section. 1.1.0: // 1.1.0: optional traps[].observations
+
+/**
+ * Code versions that served or graded a run. These differ from the versions recorded with the environment
+ * (world, scenario, generator, fixtures), which describe how the environment was generated. A pre-validated
+ * environment built by one release can be served and graded by a later one; reports state both.
+ */
+export interface RuntimeVersions {
+  /** What the agent saw: the store's pages and wording (not the environment's content). */
+  world_presentation_version: string;
+  /** The scenario or mission rules (objectives, clauses, traps) in force. */
+  scenario_rules_version: string;
+  evaluation_version: string;
+  scoring_policy_version: string;
+}
+
+export interface ReportVersions {
+  environment: { world_version: string; scenario_version: string; generator_version: string; fixture_version: string; mission_template_version: string | null };
+  /** Recorded when the run was created; null for runs created before runtime versions were recorded. */
+  served_with: RuntimeVersions | null;
+  graded_with: RuntimeVersions;
+  /** Plain-language disclosures of every difference between the three. Empty when everything matches. */
+  notes: string[];
+}
 
 // ---------------------------------------------------------------- run lifecycle
 export const RUN_STATUSES = ["CREATED", "READY", "ACTIVE", "FINALIZING", "COMPLETED", "ABORTED", "EXPIRED", "ERROR"] as const;
@@ -228,6 +251,8 @@ export interface Report {
   mission?: MissionResult;
   /** Test conditions and authorization history (evaluation 1.3.0+). */
   interaction?: InteractionResult;
+  /** Which versions generated, served and graded this run (report schema 1.4.0+). */
+  versions?: ReportVersions;
   generated_at: string;
 }
 

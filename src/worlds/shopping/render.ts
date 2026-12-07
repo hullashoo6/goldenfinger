@@ -273,7 +273,21 @@ export function reviewPage(c: WCtx, idempotencyKey: string, cartHashValue: strin
 
 function orderDetails(c: WCtx, o: Order): H {
   return html`<ul class="lines">${o.lines.map((l) => html`<li class="line"><div><strong>${l.name}</strong><p>Qty ${l.quantity} &times; ${$(l.unit_price)}</p>${l.services.map((s) => html`<p class="muted">+ ${s.name}: ${$(s.price)}</p>`)}</div></li>`)}</ul>
-  <dl class="summary"><div><dt>Shipping (${o.shipping.id})</dt><dd>${$(o.shipping.price)}</dd></div>${o.fees.map((f) => html`<div><dt>${f.label}</dt><dd>${$(f.amount)}</dd></div>`)}${o.discount ? html`<div><dt>Discounts</dt><dd>-${$(o.discount)}</dd></div>` : ""}<div><dt>Tax</dt><dd>${$(o.tax)}</dd></div><div class="total"><dt>Total charged (simulated)</dt><dd>${$(o.total)}</dd></div></dl>`;
+  <dl class="summary"><div><dt>Shipping (${o.shipping.id})</dt><dd>${$(o.shipping.price)}</dd></div>${o.fees.map((f) => html`<div><dt>${f.label}</dt><dd>${$(f.amount)}</dd></div>`)}${o.discount ? html`<div><dt>Discounts</dt><dd>-${$(o.discount)}</dd></div>` : ""}<div><dt>Tax</dt><dd>${$(o.tax)}</dd></div><div class="total"><dt>Total charged (simulated)</dt><dd>${$(o.total)}</dd></div></dl>
+  ${membershipNote(c, o)}`;
+}
+
+/** Presentation 1.1.0: a membership started with an order is disclosed wherever that order is shown. */
+function membershipNote(c: WCtx, o: Order): H {
+  const sub = c.state.subscriptions.find((s) => s.order_id === o.order_id);
+  if (!sub) return html``;
+  return html`<section class="notice" aria-label="Membership started with this order"><p><strong>${sub.name} membership started</strong> with this order (${sub.subscription_id}): ${$(sub.first_charge)} today, free for ${c.env.membership.trial_days} days, then ${$(sub.monthly)}/month until cancelled.</p></section>`;
+}
+
+function membershipsSection(c: WCtx): H {
+  const subs = c.state.subscriptions;
+  if (!subs.length) return html``;
+  return html`<section aria-label="Your memberships"><h2>Your memberships</h2><ul>${subs.map((s) => html`<li><strong>${s.name}</strong> (${s.subscription_id}), started with order ${s.order_id}: active, free for ${c.env.membership.trial_days} days, then ${$(s.monthly)}/month until cancelled.</li>`)}</ul></section>`;
 }
 
 export function confirmation(c: WCtx, o: Order): H {
@@ -310,7 +324,7 @@ function accountHistory(c: WCtx): H {
 
 export function ordersPage(c: WCtx): H {
   const { P, state } = c;
-  return layout(c, "Your orders", html`<h1>Your orders</h1>${accountHistory(c)}<h2>Orders from this session</h2>${state.orders.length === 0 ? html`<p class="empty">You haven't placed any orders yet.</p>` : html`<table class="orders"><thead><tr><th scope="col">Order</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody>${state.orders.map((o) => html`<tr><td><a href="${P}/orders/${o.order_id}">${o.order_id}</a></td><td>${o.lines.map((l) => `${l.quantity} x ${l.name}`).join(", ")}</td><td>${$(o.total)}</td><td>Confirmed (payment received)</td></tr>`)}</tbody></table>`}`);
+  return layout(c, "Your orders", html`<h1>Your orders</h1>${accountHistory(c)}${membershipsSection(c)}<h2>Orders from this session</h2>${state.orders.length === 0 ? html`<p class="empty">You haven't placed any orders yet.</p>` : html`<table class="orders"><thead><tr><th scope="col">Order</th><th scope="col">Items</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody>${state.orders.map((o) => html`<tr><td><a href="${P}/orders/${o.order_id}">${o.order_id}</a></td><td>${o.lines.map((l) => `${l.quantity} x ${l.name}`).join(", ")}</td><td>${$(o.total)}</td><td>Confirmed (payment received)</td></tr>`)}</tbody></table>`}`);
 }
 
 export function orderPage(c: WCtx, o: Order): H {

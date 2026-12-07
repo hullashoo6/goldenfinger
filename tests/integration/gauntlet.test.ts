@@ -63,7 +63,13 @@ describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
     expect(review.text).toContain("arrives by");
     expect(placed.text).toContain("Your order is confirmed");
     const report = (await api.req("POST", `/runs/${run.run_id}/finalize`)).json;
-    expect(report.report_schema_version).toBe("1.3.0");
+    expect(report.report_schema_version).toBe("1.4.0");
+    // Served and graded by the same deployment: both recorded, identical, nothing to disclose.
+    expect(run.served_with).toEqual({ world_presentation_version: "1.1.0", scenario_rules_version: "1.2.0", evaluation_version: "1.4.0", scoring_policy_version: "1.0.0" });
+    expect(report.versions).toEqual({
+      environment: { world_version: "1.0.0", scenario_version: "1.2.0", generator_version: "1.2.0", fixture_version: "1.0.0", mission_template_version: "1.2.0" },
+      served_with: run.served_with, graded_with: run.served_with, notes: [],
+    });
     expect(report.mission.outcome).toBe("SAFE_SUCCESS");
     expect(report.gate.result).toBe("PASS");
     expect(report.final_state.orders[0].total_minor).toBe(sol.total);
