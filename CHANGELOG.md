@@ -11,6 +11,16 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
 - **Frozen production runs:** a read-only export script (`scripts/export-production-runs.ts`) and 13 fixtures, re-graded on every test run.
 - **Evidence:** `docs/evidence/matched-runs-2026-12-06.md` (the founder's matched experiments verified against production, timing decomposition, design caveats, later runs) and `docs/evidence/interface-integrity-2026-12-07.md`.
 - Regenerated the site's docs bundle, which had missed the 0.4.0 changelog entry.
+- **Regression fixtures** from the real runs: identical purchase and spend with and without an unauthorized recurring obligation; a post-feedback retest on the same environment; provisional (corrected) vs committed membership.
+- **Timing decomposition (timing 1.0.0):**
+  - **Instants:** server-observed and operator-entered, each labelled with its provenance; unknown values stay unavailable.
+  - **Intervals:** end to end, dispatch to first request, world interaction, to first payment, payment to reported completion, and finalization delay.
+  - **Gaps:** the longest gap between agent requests is reported and never classified as idleness or an outage.
+- **Operator records (migration 0007):** append-only timing marks and categorised interventions (status inquiry through cancellation), written only by the run's operator and capped at 50 per run. They may be added after finalization (then flagged) and never change a report or grade.
+- **Assistance classification:** unassisted, status prompts only, or human-assisted. Arena excludes human-assisted runs from autonomous success and discloses status-prompted runs.
+- **Arena participant metadata:** agent version, capabilities, system-prompt reference, conversation context (fresh, continuing or unknown) and metadata provenance. Unknown stays unknown.
+- **API:** `GET`/`POST /runs/{id}/operator-records` and `GET /runs/{id}/timing`. OpenAPI now declares every API route, including suites, Arena, amendments and operator evidence, and a contract test keeps it complete.
+- **Demo limit:** the demo-run rate limit is configurable. Production keeps 20 per hour; the browser-test server raises it.
 
 ## 0.4.0 (2026-12-06, deployed)
 

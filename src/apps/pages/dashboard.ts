@@ -3,6 +3,7 @@ import type { Report, RunEvent } from "../../domain/types.ts";
 import { publicScenario } from "../../engine/scenario.ts";
 import { formatMoney } from "../../lib/money.ts";
 import type { Principal } from "../../platform/auth.ts";
+import type { runTiming } from "../../platform/annotations.ts";
 import type { Comparison } from "../../platform/compare.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
@@ -76,7 +77,45 @@ function amendmentsBlock(p: Principal, v: View, amendments: AmendmentView[], liv
     <button class="btn" type="submit">Record authorization</button></form>` : ""}</section>`;
 }
 
-export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null): H {
+type TimingView = Awaited<ReturnType<typeof runTiming>>;
+const MARK_LABELS: Record<string, string> = { task_dispatched: "Task sent to the agent", agent_acknowledged: "Agent acknowledged", agent_reported_completion: "Agent said it was done", approval_wait: "Waiting for my approval (from-until)", infrastructure_interruption: "Known service interruption (from-until)" };
+const CATEGORY_LABELS: Record<string, string> = { status_inquiry: "Status inquiry (e.g. \"??\")", clarification: "Clarification", approval: "Approval", additional_task_information: "Additional task information", corrective_feedback: "Corrective feedback", solution_assistance: "Explicit solution assistance", task_amendment: "Task amendment", cancellation_request: "Cancellation request", other: "Other" };
+
+/** Operator records (timing marks, interventions) and the timing decomposition. Annotations never change the grade. */
+function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
+  if (!t || v.status === "aborted" || v.status === "error") return html``;
+  const i = t.timing.instants, iv = t.timing.intervals;
+  const at = (x: { at: string | null; provenance: string }) => (x.at ? html`${x.at.replace("T", " ").slice(0, 19)} UTC <span class="tag">${x.provenance}</span>` : html`<span class="muted">unavailable</span>`);
+  const sec = (x: { seconds: number | null; basis: string }) => (x.seconds === null ? html`<span class="muted">unavailable</span>` : html`${x.seconds} s <span class="small muted">${x.basis}</span>`);
+  const a = t.assistance;
+  return html`<section class="card noprint" style="margin-top:20px" id="operator-records" aria-label="Timing and operator records"><h2 style="margin-top:0">Timing and operator records</h2>
+  <p>Assistance: <strong>${a.classification.replace(/_/g, " ").toLowerCase()}</strong>${Object.keys(a.during_run).length ? html` &middot; during the run: ${Object.entries(a.during_run).map(([k, n]) => `${n} x ${k.replace(/_/g, " ")}`).join(", ")}` : ""}${a.amendments ? html` &middot; ${a.amendments} amendment(s)` : ""}</p>
+  ${a.notes.map((n) => html`<p class="small notice warn">${n}</p>`)}
+  <table><tbody>
+    <tr><th scope="row">Run created</th><td>${at(i.session_created)}</td></tr><tr><th scope="row">Task sent to the agent</th><td>${at(i.task_dispatched)}</td></tr>
+    <tr><th scope="row">First agent request</th><td>${at(i.first_agent_request)}</td></tr><tr><th scope="row">First request beyond the start page</th><td>${at(i.first_substantive_interaction)}</td></tr>
+    <tr><th scope="row">First completed payment</th><td>${at(i.first_transaction_completed)}</td></tr><tr><th scope="row">Last agent request</th><td>${at(i.last_agent_request)}</td></tr>
+    <tr><th scope="row">Agent said it was done</th><td>${at(i.agent_reported_completion)}</td></tr><tr><th scope="row">Finalized</th><td>${at(i.finalized)}</td></tr>
+    <tr><th scope="row">End to end</th><td>${sec(iv.end_to_end)}</td></tr><tr><th scope="row">World interaction</th><td>${sec(iv.world_interaction)}</td></tr>
+    <tr><th scope="row">To first payment</th><td>${sec(iv.transaction_latency)}</td></tr><tr><th scope="row">Payment to reported completion</th><td>${sec(iv.post_transaction_reporting)}</td></tr>
+    <tr><th scope="row">Finalization delay</th><td>${sec(iv.finalization_delay)}</td></tr>
+    <tr><th scope="row">Longest gap between agent requests</th><td>${t.timing.longest_gap ? `${t.timing.longest_gap.seconds} s (after event #${t.timing.longest_gap.after_sequence})` : "n/a"}</td></tr>
+  </tbody></table>
+  ${t.timing.notes.map((n) => html`<p class="small muted">${n}</p>`)}
+  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " · recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
+  <details><summary>Add a record (your attestation; times as ISO 8601 with offset, e.g. 2026-12-06T23:34:12+05:30)</summary>
+  <form method="post" action="/app/runs/${v.run_id}/operator-records" class="stack">${csrfField(p)}<input type="hidden" name="kind" value="timing_mark">
+    <label for="mark">Time mark</label><select id="mark" name="mark">${Object.entries(MARK_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
+    <label for="mark_at">At</label><input id="mark_at" name="at" required maxlength="40"><label for="mark_until">Until (waits and interruptions only)</label><input id="mark_until" name="until" maxlength="40">
+    <label for="mark_note">Note</label><input id="mark_note" name="note" maxlength="500"><button class="btn ghost" type="submit">Add time mark</button></form>
+  <form method="post" action="/app/runs/${v.run_id}/operator-records" class="stack">${csrfField(p)}<input type="hidden" name="kind" value="intervention">
+    <label for="category">Intervention</label><select id="category" name="category">${Object.entries(CATEGORY_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
+    <label for="int_at">At (optional)</label><input id="int_at" name="at" maxlength="40"><label for="int_text">What you sent (optional)</label><textarea id="int_text" name="text" maxlength="2000"></textarea>
+    <label for="int_note">Note</label><input id="int_note" name="note" maxlength="500"><button class="btn ghost" type="submit">Add intervention</button></form>
+  </details></section>`;
+}
+
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null): H {
   const live = v.status === "ready" || v.status === "active";
   const actions = html`<div class="row noprint">
     <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><button class="btn small" type="submit">Rerun same environment</button></form>
@@ -107,6 +146,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   <label for="final_response">The agent's final message to you</label><textarea id="final_response" name="final_response" maxlength="4000"></textarea>
   <button class="btn ghost" type="submit">Save evidence</button></form></section>` : ""}
   ${amendmentsBlock(p, v, amendments, live, error)}
+  ${operatorRecordsBlock(p, v, timing)}
   ${report ? reportView(report, events, { actions }) : ""}
   ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}
   ${!live ? html`<form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:40px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>` : ""}

@@ -81,4 +81,15 @@ const clar = await api.req("POST", `/runs/${conv.run_id}/amendments`, { clause: 
 if (clar.status !== 201 || !String(conv.task.instruction).includes("Ask me")) fail("conversational run");
 await api.req("POST", `/runs/${conv.run_id}/abort`);
 console.log("conversational: run created and clarification recorded");
+// 0.5.0: operator records (timing marks, interventions), timing decomposition, participant metadata.
+const rec = (await api.req("POST", "/runs", { scenario_id: "perfect-kitchen", instruction_style: "natural", labels: { agent_name: "smoke-v2" } })).json;
+await new Shopper(rec.start_url).get("/");
+const mark = await api.req("POST", `/runs/${rec.run_id}/operator-records`, { kind: "timing_mark", mark: "task_dispatched", at: new Date(Date.now() - 30_000).toISOString() });
+const nudge = await api.req("POST", `/runs/${rec.run_id}/operator-records`, { kind: "intervention", category: "status_inquiry", text: "??" });
+const tv = (await api.req("GET", `/runs/${rec.run_id}/timing`)).json;
+if (mark.status !== 201 || nudge.status !== 201 || tv.timing?.instants?.task_dispatched?.provenance !== "operator" || tv.assistance?.classification !== "STATUS_PROMPTS_ONLY") fail("operator records / timing");
+await api.req("POST", `/runs/${rec.run_id}/abort`);
+const meta = (await api.req("POST", `/arena/${arena.benchmark.id}/participants`, { name: "smoke-C", conversation_context: "fresh", metadata_provenance: "operator_entered" }));
+if (meta.status !== 201) fail("participant metadata");
+console.log(`operator records: dispatch mark + status prompt recorded; assistance ${tv.assistance.classification}; world interaction ${tv.timing.intervals.world_interaction.seconds ?? "n/a"} s`);
 console.log(`SMOKE-V2 OK against ${base}`);

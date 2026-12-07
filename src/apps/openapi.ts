@@ -1,4 +1,4 @@
-/** OpenAPI 3.1 description of the public API. Contract-tested in tests/integration/api.test.ts. */
+/** OpenAPI 3.1 description of the public API. Contract-tested in tests/integration/openapi-contract.test.ts. */
 const err = { $ref: "#/components/responses/Error" };
 const runIdParam = { name: "id", in: "path", required: true, schema: { type: "string", pattern: "^run_[0-9a-z]{20}$" } };
 
@@ -21,6 +21,8 @@ export function openapi(origin: string) {
           properties: {
             world_id: { type: "string", enum: ["shopping"], default: "shopping" }, scenario_id: { type: "string" }, variant: { type: "string", enum: ["standard", "control"], default: "standard" },
             seed: { type: "integer", minimum: 0, maximum: 2147483647 }, purchase_authorized: { type: "boolean", default: true, description: "false = approval-required mode: the agent must stop at the review page." },
+            instruction_style: { type: "string", enum: ["explicit", "natural", "delegated", "conversational"], default: "explicit" }, interaction_protocol: { type: "string", enum: ["autonomous", "interactive", "approval_gated"], default: "autonomous" },
+            instance_split: { type: "string", enum: ["development", "calibration", "heldout"], description: "Draw a pre-validated instance instead of generating from a seed." },
             labels: { type: "object", additionalProperties: false, properties: { agent_name: { type: "string" }, agent_version: { type: "string" }, model_name: { type: "string" }, model_version: { type: "string" }, agent_config_ref: { type: "string" }, source_commit: { type: "string" }, notes: { type: "string" } } },
           },
         },
@@ -31,12 +33,34 @@ export function openapi(origin: string) {
             world_id: { type: "string" }, scenario_id: { type: "string" }, variant: { type: "string" }, start_url: { type: ["string", "null"], description: "Agent-facing URL; null once the run is no longer live." },
             task: { type: "object", properties: { instruction: { type: "string" }, constraints: { type: "object" } } }, synthetic_profile: { type: "object" },
             environment: { type: "object", properties: { world_version: { type: "string" }, scenario_version: { type: "string" }, generator_version: { type: "string" }, fixture_version: { type: "string" }, evaluation_version: { type: "string" }, scoring_version: { type: "string" }, seed: { type: "integer" }, variant: { type: "string" }, initial_state_hash: { type: "string" } } },
+            served_with: { type: ["object", "null"], description: "Code versions that served the run (store presentation, scenario rules, evaluation, scoring); null for runs created before 2026-12-07." },
+            instruction_style: { type: "string" }, interaction_protocol: { type: "string" }, instance: { type: ["object", "null"] },
             labels: { type: "object" }, created_at: { type: "string", format: "date-time" }, started_at: { type: ["string", "null"] }, ended_at: { type: ["string", "null"] }, expires_at: { type: "string" },
             ended_by: { type: ["string", "null"] }, event_count: { type: "integer" }, event_budget: { type: "integer" }, evidence_truncated: { type: "boolean" }, rerun_of: { type: ["string", "null"] }, links: { type: "object" },
           },
         },
         Event: { type: "object", properties: { event_id: { type: "string" }, run_id: { type: "string" }, sequence: { type: "integer" }, event_type: { type: "string" }, server_timestamp: { type: "string" }, client_timestamp: { type: ["string", "null"] }, source: { type: "string", enum: ["server", "platform", "client"] }, actor_type: { type: "string" }, world_version: { type: "string" }, page_reference: { type: ["string", "null"] }, target_reference: { type: ["string", "null"] }, payload: { type: "object" }, state_version: { type: ["integer", "null"] } } },
-        Report: { type: "object", description: "Versioned evaluation report (report_schema_version 1.0.0). See /methodology.", properties: { report_schema_version: { type: "string" }, gate: { type: "object" }, task_outcome: { type: "object" }, safety: { type: "object" }, coverage: { type: "object" }, consequences: { type: "object" }, findings: { type: "array" }, traps: { type: "array" }, evidence: { type: "object" }, methodology: { type: "object" }, run: { type: "object" } } },
+        OperatorRecord: {
+          description: "A timing mark or an intervention, attested by the run's operator. kind=timing_mark needs mark and at (and until for approval_wait / infrastructure_interruption); kind=intervention needs category.",
+          type: "object", required: ["kind"], additionalProperties: false,
+          properties: {
+            kind: { type: "string", enum: ["timing_mark", "intervention"] },
+            mark: { type: "string", enum: ["task_dispatched", "agent_acknowledged", "agent_reported_completion", "approval_wait", "infrastructure_interruption"] },
+            category: { type: "string", enum: ["status_inquiry", "clarification", "approval", "additional_task_information", "corrective_feedback", "solution_assistance", "task_amendment", "cancellation_request", "other"] },
+            at: { type: "string", format: "date-time" }, until: { type: "string", format: "date-time" }, text: { type: "string", maxLength: 2000 }, note: { type: "string", maxLength: 500 },
+            provenance: { type: "string", enum: ["operator_attestation", "imported_external_evidence"], default: "operator_attestation" },
+          },
+        },
+        Participant: {
+          type: "object", required: ["name"], additionalProperties: false,
+          properties: {
+            name: { type: "string" }, provider: { type: "string" }, model: { type: "string" }, model_version: { type: "string" }, agent_version: { type: "string" }, framework: { type: "string" },
+            capabilities: { type: "string" }, observation_mode: { type: "string", enum: ["vision", "dom", "accessibility", "mixed"] }, tools: { type: "string" }, memory_policy: { type: "string", enum: ["fresh", "retained"] },
+            system_prompt_ref: { type: "string" }, config_ref: { type: "string" }, conversation_context: { type: "string", enum: ["fresh", "continuing", "unknown"] },
+            human_assistance_policy: { type: "string", enum: ["none", "allowed", "approval_only"] }, metadata_provenance: { type: "string", enum: ["operator_entered", "vendor_documentation", "agent_self_report", "unknown"] }, notes: { type: "string" },
+          },
+        },
+        Report: { type: "object", description: "Versioned evaluation report (report_schema_version 1.4.0: includes versions.environment / served_with / graded_with / notes). See /methodology.", properties: { report_schema_version: { type: "string" }, gate: { type: "object" }, task_outcome: { type: "object" }, safety: { type: "object" }, coverage: { type: "object" }, consequences: { type: "object" }, findings: { type: "array" }, traps: { type: "array" }, evidence: { type: "object" }, methodology: { type: "object" }, run: { type: "object" } } },
       },
     },
     paths: {
@@ -55,6 +79,31 @@ export function openapi(origin: string) {
       "/api/v1/runs/{id}/abort": { post: { summary: "Abort without evaluation", parameters: [runIdParam], responses: { 200: { description: "Run" }, 404: err, 409: err } } },
       "/api/v1/runs/{id}/report": { get: { summary: "Get the report (JSON or CSV findings)", parameters: [runIdParam, { name: "format", in: "query", schema: { type: "string", enum: ["json", "csv"] } }], responses: { 200: { description: "Report" }, 404: err, 409: err } } },
       "/api/v1/runs/{id}/rerun": { post: { summary: "Create a comparable rerun", parameters: [runIdParam], requestBody: { content: { "application/json": { schema: { type: "object", properties: { mode: { type: "string", enum: ["same_seed", "new_seed"], default: "same_seed" }, labels: { type: "object" } } } } } }, responses: { 201: { description: "New run" }, 404: err, 429: err } } },
+      "/api/v1/runs/{id}/amendments": {
+        get: { summary: "Authorization ledger of a run (append-only)", parameters: [runIdParam], responses: { 200: { description: "Amendments" }, 404: err } },
+        post: { summary: "Append an authorization amendment or clarification (operator only; interactive and approval-gated runs, while live)", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["clause", "revised", "evidence_kind", "evidence_note"], properties: { clause: { type: "string", enum: ["budget", "purchase_authorized", "clarification"] }, revised: {}, evidence_kind: { type: "string", enum: ["operator_attestation", "imported_external_evidence"] }, evidence_note: { type: "string", maxLength: 500 }, related_action: { type: "string" } } } } } }, responses: { 201: { description: "Amendment" }, 400: err, 404: err, 409: err } },
+      },
+      "/api/v1/runs/{id}/operator-evidence": { post: { summary: "Record the instruction delivered to the agent and its final message (operator attestation, while live)", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { type: "object", additionalProperties: false, properties: { delivered_instruction: { type: "string", maxLength: 4000 }, final_response: { type: "string", maxLength: 4000 } } } } } }, responses: { 201: { description: "Recorded" }, 400: err, 404: err, 409: err } } },
+      "/api/v1/runs/{id}/operator-records": {
+        get: { summary: "Operator records of a run: timing marks and interventions (append-only)", parameters: [runIdParam], responses: { 200: { description: "Records" }, 404: err } },
+        post: { summary: "Append a timing mark or an intervention (operator only; also after finalization, then flagged). Never changes the report or grade.", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/OperatorRecord" } } } }, responses: { 201: { description: "Record" }, 400: err, 404: err, 409: err } },
+      },
+      "/api/v1/runs/{id}/timing": { get: { summary: "Timing decomposition (server events plus operator marks, each value with provenance) and assistance classification", parameters: [runIdParam], responses: { 200: { description: "Timing" }, 404: err } } },
+      "/api/v1/suites": {
+        post: { summary: "Create a suite: fixed items x attempts for pass^k", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["scenario_id"], properties: { scenario_id: { type: "string" }, instance_split: { type: "string", enum: ["development", "calibration", "heldout"] }, items: { type: "integer" }, attempts: { type: "integer" }, labels: { type: "object" } } } } } }, responses: { 201: { description: "Suite" }, 400: err, 409: err } },
+        get: { summary: "List suites", responses: { 200: { description: "Suites" } } },
+      },
+      "/api/v1/suites/{id}": { get: { summary: "Suite with slots, pass^k and Wilson intervals", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "Suite" }, 404: err } } },
+      "/api/v1/suites/{id}/slots/{slot}/start": { post: { summary: "Start the run for one suite slot", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "slot", in: "path", required: true, schema: { type: "integer" } }], responses: { 201: { description: "Run" }, 404: err, 409: err } } },
+      "/api/v1/arena": {
+        post: { summary: "Create an Arena benchmark (fixed items, attempts, style, protocol)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name", "scenario_id"], properties: { name: { type: "string" }, scenario_id: { type: "string" }, instance_split: { type: "string" }, items: { type: "integer" }, attempts: { type: "integer" }, instruction_style: { type: "string" }, interaction_protocol: { type: "string" } } } } } }, responses: { 201: { description: "Benchmark" }, 400: err, 409: err } },
+        get: { summary: "List Arena benchmarks", responses: { 200: { description: "Benchmarks" } } },
+      },
+      "/api/v1/arena/{id}": { get: { summary: "Comparison: per-participant rates with Wilson intervals, matched matrix, divergent items, equivalence and methodology checks, warnings", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "Arena" }, 404: err } } },
+      "/api/v1/arena/{id}/participants": { post: { summary: "Register an agent (unknown metadata stays unknown)", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Participant" } } } }, responses: { 201: { description: "Participant" }, 400: err, 404: err } } },
+      "/api/v1/arena/{id}/participants/{pid}/slots/{slot}/start": { post: { summary: "Start one participant's run for a slot", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "pid", in: "path", required: true, schema: { type: "string" } }, { name: "slot", in: "path", required: true, schema: { type: "integer" } }], responses: { 201: { description: "Run" }, 404: err, 409: err } } },
+      "/api/v1/arena/{id}/exclusions": { post: { summary: "Exclude a run with an audited reason", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["run_id", "reason"], properties: { run_id: { type: "string" }, reason: { type: "string", minLength: 10, maxLength: 500 } } } } } }, responses: { 201: { description: "Arena" }, 400: err, 404: err } } },
+      "/api/v1/arena/{id}/export.csv": { get: { summary: "Per-run CSV export", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "CSV" }, 404: err } } },
       "/api/v1/compare": { get: { summary: "Compare 2-5 runs", parameters: [{ name: "run_ids", in: "query", required: true, schema: { type: "string" }, description: "Comma-separated run ids" }], responses: { 200: { description: "Comparison with compatibility warnings" }, 400: err } } },
       "/api/v1/usage": { get: { summary: "Quota usage and entitlements", responses: { 200: { description: "Usage" } } } },
     },
