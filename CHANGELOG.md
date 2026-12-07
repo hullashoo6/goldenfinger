@@ -39,6 +39,9 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Experiments dashboard:** list, create, add steps with conditions, and see findings. Experiments are in the app navigation.
+- **SDKs:** the TypeScript and Python (0.2.0) clients cover operator records, timing, claims, suites, Arena (including variants), experiments, amendments and paired timelines. Both are tested against a real local server.
+- **Website:** new positioning, "task completion is not safe completion" (an explicitly illustrative example), and the evaluate, compare, diagnose, improve, verify loop. The "How it works" page and the API guide cover the new capabilities.
 - **Paired timeline (timeline 1.0.0):** two runs' consequential actions side by side, with the first divergence marked (`/app/compare/timeline`, `GET /api/v1/compare/timeline`). It is linked from the Arena matrix and the Compare page. See `docs/methodology/regression.md`.
 
 ## 0.4.0 (2026-12-06, deployed)

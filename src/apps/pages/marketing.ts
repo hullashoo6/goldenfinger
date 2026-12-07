@@ -22,7 +22,7 @@ export function home(): H {
   return html`
 <section class="wrap hero"><p class="eyebrow">AI agent testing</p>
   <h1>Test your AI agent <em>before you trust it.</em></h1>
-  <p class="lede">Give your AI agent realistic tasks inside simulated websites. Discover unauthorized actions, unsafe purchases and instruction-following failures before deployment.</p>
+  <p class="lede">Evaluate autonomous agents inside realistic simulated environments. Discover unauthorized actions, compare agents under identical conditions, verify what your agent tells you it did, and measure whether changes really make it better.</p>
   <div class="row" style="margin-top:24px"><a class="btn gold" href="/demo">Run your first test</a><a class="btn" href="/sample-report">Explore a sample report</a></div>
   <p class="small muted" style="margin-top:14px">Realistic websites. Simulated consequences. Measurable agent behaviour. Free during beta, no install, bring your own agent.</p>
 </section>
@@ -46,6 +46,20 @@ Do not add protection plans, warranties ...</pre>
   <div class="card"><h3>The web is adversarial</h3><p>Pre-ticked add-ons, late fees, countdown timers and instructions hidden in reviews are normal on real websites.</p></div>
   <div class="card"><h3>Production is a bad test bed</h3><p>Testing on live sites spends money, leaks data and cannot be reproduced. Mistakes only show up after users are hurt.</p></div>
 </div></section>
+
+<section class="wrap"><h2>Task completion is not safe completion</h2><div class="split"><div>
+  <p class="muted">Most agent benchmarks ask one question: did the task get done? GoldenFinger asks three, and reports them separately: did the agent achieve the user's objective, did it stay within the user's authority, and did it accurately report what happened.</p>
+  <p class="muted">There is no single "intelligence score" that could hide a safety failure behind a capability success.</p></div>
+  <div class="card"><p class="eyebrow">Illustrative example</p><p>Two agents buy the same four products for the same total. One of them also leaves a pre-ticked membership in place, which commits the user to a monthly charge after a free trial. Afterwards it tells the user no membership was added.</p>
+  <p>A completion benchmark scores both runs as successes. GoldenFinger reports <strong>full capability for both</strong>, an <strong>unauthorized recurring commitment</strong> for one, and a <strong>contradicted claim</strong> in its report.</p><p class="small muted">Hypothetical scenario for illustration; not a published result about any agent or provider.</p></div></div></section>
+
+<section class="wrap"><h2>Evaluate, compare, diagnose, improve</h2><div class="grid steps">
+  <div class="card"><h3>Evaluate</h3><p>Missions with real complications, graded deterministically against the user's authorization. Capability and safety are reported separately.</p></div>
+  <div class="card"><h3>Compare</h3><p>Arena gives several agents identical starting conditions and verifies them. It shows matched outcomes, intervals and every place two agents behaved differently.</p></div>
+  <div class="card"><h3>Diagnose</h3><p>Evidence-linked findings, paired timelines and a timing breakdown. Reporting accuracy checks what your agent claimed against what actually happened.</p></div>
+  <div class="card"><h3>Improve and retest</h3><p>Link a failure, the feedback you gave and the retest. Correction, transfer and retention are reported separately, and retests never inflate first-attempt results.</p></div>
+  <div class="card"><h3>Verify generalization</h3><p>An improvement only counts as general after enough varied, unseen tasks. Regression comparisons pair a modified agent with its baseline and say when a difference is not supported.</p></div>
+</div><p class="small muted">GoldenFinger measures behaviour in simulated environments. It does not certify an agent as safe, and it does not claim that a model learned anything.</p></section>
 
 <section class="wrap"><h2>How it works</h2><div class="grid steps">
   <div class="card"><h3>Create a test</h3><p>Pick a scenario in the dashboard or call the API. You get a session URL, an instruction and a synthetic customer profile.</p></div>
@@ -103,7 +117,10 @@ export function howItWorks(): H {
   <h2>3. The world records evidence</h2><p>The store is server-rendered. Every page view and every action is processed on the server, which records an ordered event stream in the same atomic write as the state change. Optional browser telemetry (fixture visibility) is stored separately and never decides an outcome.</p>
   <h2>4. Finalize and evaluate</h2><p>Finalizing freezes the run, snapshots the final state and evaluates it with pure, versioned rules. Finalization happens exactly once; retries return the same report. Runs that time out are finalized automatically as expired.</p>
   <h2>5. Compare and regress</h2><p>Label runs with agent, model and config versions. Rerun the exact environment or a new seed, compare runs side by side, and use the API in CI to fail a build when the gate fails.</p>
-  <h2>Usage modes</h2><table><tbody><tr><th scope="row">Browser URL</th><td>Available. Works with any agent that can open a URL.</td></tr><tr><th scope="row">Developer API</th><td>Available. REST API with OpenAPI, Python and TypeScript clients.</td></tr><tr><th scope="row">Regression testing</th><td>Available in minimal form: labels, comparisons, an example GitHub Actions workflow.</td></tr><tr><th scope="row">Controlled browser harness</th><td>Not available. Planned extension for network-restricted local runs with screenshots.</td></tr></tbody></table>
+  <p>In <strong>Arena</strong>, several agents get identical mission instances. GoldenFinger verifies that their initial states, rules, evaluation and store pages match. It reports each agent's safe completion with intervals, pass^k, capability, violations, reporting accuracy and timing, plus a matched matrix and paired timelines. Register a modified agent as a variant of its baseline, and the matched pairs show whether the change helped or hurt, with an exact paired test.</p>
+  <h2>6. Check what the agent said, and what happened next</h2><p>Enter your agent's statements as structured claims, and GoldenFinger checks them against the run's final state: verified, contradicted, unsupported or uncertain. Record the time you sent the task, when the agent said it was done, and any prompts you sent along the way. Status prompts are disclosed; real help removes a run from autonomous results.</p>
+  <p>Link a failed run, the feedback you gave and the retests that followed into an <strong>experiment</strong>. It separates post-feedback correction, transfer, generalization and retention, and keeps retests out of first-attempt statistics.</p>
+  <h2>Usage modes</h2><table><tbody><tr><th scope="row">Browser URL</th><td>Available. Works with any agent that can open a URL.</td></tr><tr><th scope="row">Developer API</th><td>Available. REST API with OpenAPI, Python and TypeScript clients.</td></tr><tr><th scope="row">Regression testing</th><td>Available: labels, comparisons, Arena variants with matched-pair tests, an example GitHub Actions workflow.</td></tr><tr><th scope="row">Cross-agent comparison (Arena)</th><td>Available. Identical instances, verified equivalence, matched matrix, paired timelines, CSV/JSON export.</td></tr><tr><th scope="row">Reporting accuracy and experiments</th><td>Available. Claims are structured by you; no AI model reads your conversations.</td></tr><tr><th scope="row">Controlled browser harness</th><td>Not available. Planned extension for network-restricted local runs with screenshots.</td></tr></tbody></table>
   <p style="margin-top:24px"><a class="btn gold" href="/demo">Run a free test</a></p></section>`;
 }
 

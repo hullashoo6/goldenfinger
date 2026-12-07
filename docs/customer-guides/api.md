@@ -28,7 +28,34 @@ Base path: `/api/v1`. Machine-readable description: [`/api/v1/openapi.json`](/ap
 | POST | `/runs/{id}/rerun` | `{"mode":"same_seed"}` exact environment, or `{"mode":"new_seed"}` |
 | DELETE | `/runs/{id}` | Delete a run and its evidence |
 | GET | `/compare?run_ids=a,b` | Compare 2 to 5 runs with compatibility warnings |
+| GET | `/compare/timeline?run_ids=a,b` | Paired timeline of two runs: consequential actions aligned by order, first divergence |
 | GET | `/usage` | Quota usage and plan entitlements |
+
+### Authorization, timing, interventions and reporting accuracy (per run)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET, POST | `/runs/{id}/amendments` | Append-only authorization ledger (interactive and approval-gated runs, while live) |
+| POST | `/runs/{id}/operator-evidence` | The instruction you actually gave the agent and its final message (your attestation) |
+| GET, POST | `/runs/{id}/operator-records` | Time marks (task sent, agent said done, waits) and interventions (status prompts through cancellation). They never change the grade. |
+| GET | `/runs/{id}/timing` | Timing breakdown with each value's source, and the assistance classification |
+| GET, POST | `/runs/{id}/claims` | Structured claims from the agent's messages, checked against the run's final state; accuracy with its denominator |
+
+### Suites, Arena and experiments
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST, GET | `/suites`, `/suites/{id}` | Fixed items x attempts; pass^k and Wilson intervals |
+| POST | `/suites/{id}/slots/{slot}/start` | Start one suite slot |
+| POST, GET | `/arena`, `/arena/{id}` | Cross-agent benchmark: verified identical conditions, matched matrix, regression comparisons |
+| POST | `/arena/{id}/participants` | Register an agent (unknown stays unknown); `variant_of` + `changes` for a modified version |
+| POST | `/arena/{id}/participants/{pid}/slots/{slot}/start` | Start one participant's slot |
+| POST | `/arena/{id}/exclusions` | Exclude a run with an audited reason |
+| GET | `/arena/{id}/export.csv` | Per-run export |
+| POST, GET | `/experiments`, `/experiments/{id}` | Feedback, retest, transfer and retention experiments, with analysis |
+| POST | `/experiments/{id}/steps` | Link a run or a run-less step (feedback, acknowledgment) with its conditions |
+
+The full machine-readable description is at `/api/v1/openapi.json`. A contract test keeps it identical to the served routes.
 
 ## Create a run
 

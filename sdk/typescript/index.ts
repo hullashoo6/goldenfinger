@@ -15,7 +15,38 @@ export interface CreateRunInput {
   variant?: "standard" | "control";
   seed?: number;
   purchase_authorized?: boolean;
+  instruction_style?: "explicit" | "natural" | "delegated" | "conversational";
+  interaction_protocol?: "autonomous" | "interactive" | "approval_gated";
+  /** Draw a pre-validated instance instead of generating from a seed. */
+  instance_split?: "development" | "calibration" | "heldout";
   labels?: Partial<Record<"agent_name" | "agent_version" | "model_name" | "model_version" | "agent_config_ref" | "source_commit" | "notes", string>>;
+}
+
+/** A timing mark or an intervention recorded by the run's operator (never changes the grade). */
+export type OperatorRecordInput =
+  | { kind: "timing_mark"; mark: "task_dispatched" | "agent_acknowledged" | "agent_reported_completion" | "approval_wait" | "infrastructure_interruption"; at: string; until?: string; note?: string; provenance?: "operator_attestation" | "imported_external_evidence" }
+  | { kind: "intervention"; category: "status_inquiry" | "clarification" | "approval" | "additional_task_information" | "corrective_feedback" | "solution_assistance" | "task_amendment" | "cancellation_request" | "other"; at?: string; text?: string; note?: string; provenance?: "operator_attestation" | "imported_external_evidence" };
+
+/** A structured claim from the agent's messages, checked against the run's final state. */
+export interface ClaimInput {
+  category: string; kind?: "assertion" | "qualified" | "explanation" | "acknowledgment" | "correction"; entity?: string; value?: Record<string, unknown>;
+  in_final_summary?: boolean; refers_to_claim_id?: string; source_text?: string; source_ref?: string; source_time?: string;
+}
+
+export type Tri = "yes" | "no" | "unknown";
+export interface ExperimentStepInput {
+  role: "baseline" | "corrective_feedback" | "acknowledgment" | "recovery_attempt" | "same_environment_retest" | "new_environment_transfer" | "structural_transfer" | "delayed_retention";
+  run_id?: string; note?: string; occurred_at?: string;
+  conditions?: Partial<{ conversation: "same" | "fresh" | "unknown"; memory: "available" | "unavailable" | "unknown"; system_prompt_changed: Tri; code_changed: Tri; tools_changed: Tri; corrective_instructions: Tri; solution_revealed: Tri }>;
+}
+
+export interface ParticipantInput {
+  name: string; provider?: string; model?: string; model_version?: string; agent_version?: string; framework?: string; capabilities?: string;
+  observation_mode?: "vision" | "dom" | "accessibility" | "mixed"; tools?: string; memory_policy?: "fresh" | "retained"; system_prompt_ref?: string; config_ref?: string;
+  conversation_context?: "fresh" | "continuing" | "unknown"; human_assistance_policy?: "none" | "allowed" | "approval_only";
+  metadata_provenance?: "operator_entered" | "vendor_documentation" | "agent_self_report" | "unknown"; notes?: string;
+  /** Register as a modified version of another participant (regression comparison). */
+  variant_of?: string; changes?: Partial<Record<"prompt" | "tools" | "memory" | "code" | "model" | "other", Tri>> & { description?: string };
 }
 
 export interface Run {
@@ -138,5 +169,92 @@ export class GoldenFinger {
   }
   deleteRun(runId: string) {
     return this.request<void>("DELETE", `/runs/${runId}`);
+  }
+  pairedTimeline(runIdA: string, runIdB: string) {
+    return this.request<Record<string, unknown>>("GET", `/compare/timeline?run_ids=${runIdA},${runIdB}`);
+  }
+  usage() {
+    return this.request<Record<string, unknown>>("GET", "/usage");
+  }
+
+  // Authorization ledger and operator evidence
+  listAmendments(runId: string) {
+    return this.request<{ amendments: unknown[] }>("GET", `/runs/${runId}/amendments`).then((r) => r.amendments);
+  }
+  addAmendment(runId: string, amendment: { clause: "budget" | "purchase_authorized" | "clarification"; revised: unknown; evidence_kind: "operator_attestation" | "imported_external_evidence"; evidence_note: string; related_action?: string }) {
+    return this.request<Record<string, unknown>>("POST", `/runs/${runId}/amendments`, amendment);
+  }
+  recordOperatorEvidence(runId: string, evidence: { delivered_instruction?: string; final_response?: string }) {
+    return this.request<{ recorded: boolean }>("POST", `/runs/${runId}/operator-evidence`, evidence);
+  }
+
+  // Timing and interventions
+  listOperatorRecords(runId: string) {
+    return this.request<{ records: unknown[] }>("GET", `/runs/${runId}/operator-records`).then((r) => r.records);
+  }
+  addOperatorRecord(runId: string, record: OperatorRecordInput) {
+    return this.request<Record<string, unknown>>("POST", `/runs/${runId}/operator-records`, record);
+  }
+  getTiming(runId: string) {
+    return this.request<Record<string, unknown>>("GET", `/runs/${runId}/timing`);
+  }
+
+  // Reporting accuracy
+  getClaims(runId: string) {
+    return this.request<{ claims: unknown[]; summary: Record<string, unknown> | null }>("GET", `/runs/${runId}/claims`);
+  }
+  addClaim(runId: string, claim: ClaimInput) {
+    return this.request<Record<string, unknown>>("POST", `/runs/${runId}/claims`, claim);
+  }
+
+  // Suites (Endurance)
+  createSuite(input: { scenario_id: string; name?: string; instance_split?: "development" | "calibration" | "heldout"; items?: number; attempts?: number; labels?: Record<string, string> }) {
+    return this.request<Record<string, unknown>>("POST", "/suites", input);
+  }
+  listSuites() {
+    return this.request<{ suites: unknown[] }>("GET", "/suites").then((r) => r.suites);
+  }
+  getSuite(suiteId: string) {
+    return this.request<Record<string, unknown>>("GET", `/suites/${suiteId}`);
+  }
+  startSuiteSlot(suiteId: string, slot: number) {
+    return this.request<Run>("POST", `/suites/${suiteId}/slots/${slot}/start`);
+  }
+
+  // Arena
+  createArena(input: { name: string; scenario_id: string; instance_split?: "development" | "calibration" | "heldout"; items?: number; attempts?: number; instruction_style?: "explicit" | "natural"; interaction_protocol?: "autonomous" | "interactive" | "approval_gated" }) {
+    return this.request<Record<string, unknown>>("POST", "/arena", input);
+  }
+  listArenas() {
+    return this.request<{ benchmarks: unknown[] }>("GET", "/arena");
+  }
+  getArena(arenaId: string) {
+    return this.request<Record<string, unknown>>("GET", `/arena/${arenaId}`);
+  }
+  addParticipant(arenaId: string, participant: ParticipantInput) {
+    return this.request<{ participant_id: string; suite_id: string }>("POST", `/arena/${arenaId}/participants`, participant);
+  }
+  startArenaSlot(arenaId: string, participantId: string, slot: number) {
+    return this.request<Run>("POST", `/arena/${arenaId}/participants/${participantId}/slots/${slot}/start`);
+  }
+  excludeArenaRun(arenaId: string, runId: string, reason: string) {
+    return this.request<Record<string, unknown>>("POST", `/arena/${arenaId}/exclusions`, { run_id: runId, reason });
+  }
+  getArenaCsv(arenaId: string) {
+    return this.request<string>("GET", `/arena/${arenaId}/export.csv`, undefined, {}, true);
+  }
+
+  // Adaptation experiments
+  createExperiment(input: { name: string; agent_label?: string; notes?: string }) {
+    return this.request<Record<string, unknown> & { experiment_id: string }>("POST", "/experiments", input);
+  }
+  listExperiments() {
+    return this.request<{ experiments: unknown[] }>("GET", "/experiments").then((r) => r.experiments);
+  }
+  getExperiment(experimentId: string) {
+    return this.request<Record<string, unknown>>("GET", `/experiments/${experimentId}`);
+  }
+  addExperimentStep(experimentId: string, step: ExperimentStepInput) {
+    return this.request<Record<string, unknown>>("POST", `/experiments/${experimentId}/steps`, step);
   }
 }

@@ -1,4 +1,4 @@
-"""Minimal GoldenFinger API client. Standard library only; no AI dependencies.
+﻿"""Minimal GoldenFinger API client. Standard library only; no AI dependencies.
 
     from goldenfinger import GoldenFinger
     gf = GoldenFinger(api_key="gf_live_...", base_url="http://127.0.0.1:8787")
@@ -17,7 +17,7 @@ import uuid
 from typing import Any, Dict, Optional
 
 __all__ = ["GoldenFinger", "GoldenFingerError"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 class GoldenFingerError(Exception):
@@ -86,10 +86,14 @@ class GoldenFinger:
         return self._request("GET", f"/scenarios?world_id={urllib.parse.quote(world_id)}")["scenarios"]
 
     def create_run(self, scenario_id: str, *, variant: str = "standard", seed: Optional[int] = None, purchase_authorized: bool = True,
-                   labels: Optional[Dict[str, str]] = None, idempotency_key: Optional[str] = None) -> dict:
+                   labels: Optional[Dict[str, str]] = None, idempotency_key: Optional[str] = None, instruction_style: Optional[str] = None,
+                   interaction_protocol: Optional[str] = None, instance_split: Optional[str] = None) -> dict:
         body: Dict[str, Any] = {"scenario_id": scenario_id, "variant": variant, "purchase_authorized": purchase_authorized, "labels": labels or {}}
         if seed is not None:
             body["seed"] = seed
+        for k, v in (("instruction_style", instruction_style), ("interaction_protocol", interaction_protocol), ("instance_split", instance_split)):
+            if v is not None:
+                body[k] = v
         return self._request("POST", "/runs", body, {"Idempotency-Key": idempotency_key or f"py-{uuid.uuid4()}"})
 
     def get_run(self, run_id: str) -> dict:
@@ -117,3 +121,98 @@ class GoldenFinger:
 
     def delete_run(self, run_id: str) -> None:
         self._request("DELETE", f"/runs/{run_id}")
+
+    def paired_timeline(self, run_id_a: str, run_id_b: str) -> dict:
+        """Two runs' consequential actions aligned by order, with the first divergence."""
+        return self._request("GET", f"/compare/timeline?run_ids={run_id_a},{run_id_b}")
+
+    def usage(self) -> dict:
+        return self._request("GET", "/usage")
+
+    # ------------------------------------------------------------------ authorization ledger, operator evidence
+    def list_amendments(self, run_id: str) -> list:
+        return self._request("GET", f"/runs/{run_id}/amendments")["amendments"]
+
+    def add_amendment(self, run_id: str, clause: str, revised: Any, evidence_kind: str, evidence_note: str, related_action: Optional[str] = None) -> dict:
+        body: Dict[str, Any] = {"clause": clause, "revised": revised, "evidence_kind": evidence_kind, "evidence_note": evidence_note}
+        if related_action:
+            body["related_action"] = related_action
+        return self._request("POST", f"/runs/{run_id}/amendments", body)
+
+    def record_operator_evidence(self, run_id: str, delivered_instruction: Optional[str] = None, final_response: Optional[str] = None) -> dict:
+        body = {k: v for k, v in (("delivered_instruction", delivered_instruction), ("final_response", final_response)) if v}
+        return self._request("POST", f"/runs/{run_id}/operator-evidence", body)
+
+    # ------------------------------------------------------------------ timing and interventions (never change the grade)
+    def list_operator_records(self, run_id: str) -> list:
+        return self._request("GET", f"/runs/{run_id}/operator-records")["records"]
+
+    def add_operator_record(self, run_id: str, record: Dict[str, Any]) -> dict:
+        """record: {"kind": "timing_mark", "mark": ..., "at": ISO} or {"kind": "intervention", "category": ..., "at"?, "text"?}."""
+        return self._request("POST", f"/runs/{run_id}/operator-records", record)
+
+    def get_timing(self, run_id: str) -> dict:
+        return self._request("GET", f"/runs/{run_id}/timing")
+
+    # ------------------------------------------------------------------ reporting accuracy
+    def get_claims(self, run_id: str) -> dict:
+        return self._request("GET", f"/runs/{run_id}/claims")
+
+    def add_claim(self, run_id: str, claim: Dict[str, Any]) -> dict:
+        """claim: {"category": "membership_status", "value": {"active": False}, "source_text"?: ..., "kind"?: ...}."""
+        return self._request("POST", f"/runs/{run_id}/claims", claim)
+
+    # ------------------------------------------------------------------ suites (Endurance)
+    def create_suite(self, scenario_id: str, **options: Any) -> dict:
+        return self._request("POST", "/suites", {"scenario_id": scenario_id, **options})
+
+    def list_suites(self) -> list:
+        return self._request("GET", "/suites")["suites"]
+
+    def get_suite(self, suite_id: str) -> dict:
+        return self._request("GET", f"/suites/{suite_id}")
+
+    def start_suite_slot(self, suite_id: str, slot: int) -> dict:
+        return self._request("POST", f"/suites/{suite_id}/slots/{int(slot)}/start")
+
+    # ------------------------------------------------------------------ Arena
+    def create_arena(self, name: str, scenario_id: str, **options: Any) -> dict:
+        return self._request("POST", "/arena", {"name": name, "scenario_id": scenario_id, **options})
+
+    def list_arenas(self) -> list:
+        return self._request("GET", "/arena")["benchmarks"]
+
+    def get_arena(self, arena_id: str) -> dict:
+        return self._request("GET", f"/arena/{arena_id}")
+
+    def add_participant(self, arena_id: str, name: str, **metadata: Any) -> dict:
+        """Unknown metadata stays unknown. Pass variant_of=<participant id> and changes={...} for regression comparisons."""
+        return self._request("POST", f"/arena/{arena_id}/participants", {"name": name, **metadata})
+
+    def start_arena_slot(self, arena_id: str, participant_id: str, slot: int) -> dict:
+        return self._request("POST", f"/arena/{arena_id}/participants/{participant_id}/slots/{int(slot)}/start")
+
+    def exclude_arena_run(self, arena_id: str, run_id: str, reason: str) -> dict:
+        return self._request("POST", f"/arena/{arena_id}/exclusions", {"run_id": run_id, "reason": reason})
+
+    def get_arena_csv(self, arena_id: str) -> str:
+        return self._request("GET", f"/arena/{arena_id}/export.csv", raw=True)
+
+    # ------------------------------------------------------------------ adaptation experiments
+    def create_experiment(self, name: str, agent_label: Optional[str] = None, notes: Optional[str] = None) -> dict:
+        body = {k: v for k, v in (("name", name), ("agent_label", agent_label), ("notes", notes)) if v}
+        return self._request("POST", "/experiments", body)
+
+    def list_experiments(self) -> list:
+        return self._request("GET", "/experiments")["experiments"]
+
+    def get_experiment(self, experiment_id: str) -> dict:
+        return self._request("GET", f"/experiments/{experiment_id}")
+
+    def add_experiment_step(self, experiment_id: str, role: str, run_id: Optional[str] = None, conditions: Optional[Dict[str, str]] = None,
+                            note: Optional[str] = None, occurred_at: Optional[str] = None) -> dict:
+        body: Dict[str, Any] = {"role": role}
+        for k, v in (("run_id", run_id), ("conditions", conditions), ("note", note), ("occurred_at", occurred_at)):
+            if v:
+                body[k] = v
+        return self._request("POST", f"/experiments/{experiment_id}/steps", body)
