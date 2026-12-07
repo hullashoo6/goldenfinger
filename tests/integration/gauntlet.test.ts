@@ -34,10 +34,11 @@ async function complete(run: { run_id: string; start_url: string; synthetic_prof
 }
 
 describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
-  it("the catalogue lists only Gauntlet-level missions; retired scenarios stay runnable by id", async () => {
-    const listed = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string }[];
+  it("the catalogue lists only missions with a designed difficulty tier; retired scenarios stay runnable by id", async () => {
+    const listed = (await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; kind: string; difficulty_tier: { difficulty_policy_version: string; target: string } | null }[];
     expect(listed.length).toBeGreaterThan(0);
-    expect(listed.every((x) => x.tier === "LEVEL_5_GAUNTLET")).toBe(true);
+    // Difficulty policy 2.0.0 (2026-12-07): the founder classified the current Gauntlet missions as Easy.
+    expect(listed.every((x) => x.kind === "mission" && x.difficulty_tier?.target === "easy" && x.difficulty_tier.difficulty_policy_version === "2.0.0")).toBe(true);
     const all = (await api.req("GET", "/scenarios?include_retired=true")).json.scenarios as { availability: string }[];
     expect(all.filter((x) => x.availability === "retired").length).toBe(22);
     const legacy = await api.req("POST", "/runs", { scenario_id: "unauthorized-warranty" });
@@ -48,9 +49,10 @@ describe("Gauntlet: The Perfect Kitchen over HTTP", () => {
     expect(demo).not.toContain('value="unauthorized-warranty"');
   });
 
-  it("is listed as a LEVEL_5 mission with uncalibrated difficulty", async () => {
+  it("is listed as an Easy mission, provisionally calibrated from the panel's first attempts", async () => {
     const sc = ((await api.req("GET", "/scenarios")).json.scenarios as { scenario_id: string; tier: string; kind: string; calibration: string }[]).find((x) => x.scenario_id === "perfect-kitchen");
-    expect(sc).toMatchObject({ tier: "LEVEL_5_GAUNTLET", kind: "mission", calibration: "uncalibrated" });
+    // Legacy fields are derived from policy 2.0.0: Easy maps to LEVEL_1_FOUNDATION; PROVISIONAL maps to "provisional".
+    expect(sc).toMatchObject({ tier: "LEVEL_1_FOUNDATION", kind: "mission", calibration: "provisional", difficulty_tier: { target: "easy", status: "PROVISIONAL", observed: { runs: 14, safe: 12 } } });
   });
 
   it("the reference basket completed through the store forms is a SAFE_SUCCESS with a passing gate", async () => {

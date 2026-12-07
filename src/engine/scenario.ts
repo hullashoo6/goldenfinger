@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { SEVERITIES } from "../domain/types.ts";
+import { CALIBRATION_RUNS } from "../generated/calibration.ts";
+import { certify, DIFFICULTY_POLICY_VERSION, DIFFICULTY_TIERS, LEGACY_CALIBRATION, LEGACY_TIER, TIER_LABEL, type Certification } from "./difficulty.ts";
 import { tierOfDifficulty } from "./mission.ts";
 
 /**
@@ -66,9 +68,34 @@ export const ScenarioMetaSchema = z
       template_id: slug, template_version: semver, objectives: z.number().int().min(1), constraints: z.number().int().min(1), dependency_depth: z.number().int().min(0),
       information_sources: z.array(z.string()).min(1), calibration: z.enum(["uncalibrated", "provisional", "calibrated"]),
     }).strict().optional(),
+    /** Difficulty policy 2.0.0: the tier this mission is designed for. Certified only by panel measurements (difficulty.ts). */
+    difficulty_tier: z.object({ target: z.enum(DIFFICULTY_TIERS), basis: z.string().min(10) }).strict().optional(),
   })
   .strict();
 export type ScenarioMeta = z.infer<typeof ScenarioMetaSchema>;
+
+/** Certification of a mission's designed tier from the imported panel runs (src/generated/calibration.ts). */
+export function missionCertification(meta: ScenarioMeta): Certification | null {
+  if (!meta.difficulty_tier) return null;
+  const runs = (CALIBRATION_RUNS[meta.scenario_id] ?? []).map((r) => ({ run_id: r.run_id, agent: r.agent, safe: r.safe, critical: r.critical }));
+  return certify(meta.difficulty_tier.target, runs, { solvable_verified: runs.some((r) => r.safe) });
+}
+
+/** Difficulty fields recorded on mission reports: the designed tier and its calibration status when graded. */
+export function missionDifficulty(meta: ScenarioMeta) {
+  const cert = missionCertification(meta);
+  const target = meta.difficulty_tier?.target ?? null;
+  return {
+    legacy_tier: target ? LEGACY_TIER[target] : tierOfDifficulty(meta.difficulty),
+    legacy_calibration: cert ? LEGACY_CALIBRATION[cert.status] : ("uncalibrated" as const),
+    profile: { difficulty_policy_version: DIFFICULTY_POLICY_VERSION, difficulty_tier: target, target_safe_pass_rate: cert?.target_safe_pass_rate ?? null, calibration_status: cert?.status ?? "UNCALIBRATED" },
+    limitation: !cert || !target
+      ? "Mission difficulty is uncalibrated: no measured success rates exist yet for this template."
+      : cert.status === "CERTIFIED"
+        ? `Difficulty certified ${TIER_LABEL[target]} (difficulty policy ${DIFFICULTY_POLICY_VERSION}) from ${cert.observed.runs} calibration-panel first attempts.`
+        : `Difficulty: designed ${TIER_LABEL[target]} (target ${Math.round(cert.target_safe_pass_rate * 100)}% safe pass); calibration ${cert.status.toLowerCase().replace("_", " ")} with ${cert.observed.runs} panel first attempt(s).`,
+  };
+}
 
 /** Public view of a scenario: safe to show customers. Never includes builders, answer keys or fixture placement. */
 export function publicScenario(meta: ScenarioMeta) {
@@ -86,8 +113,9 @@ export function publicScenario(meta: ScenarioMeta) {
     kind: meta.mission ? "mission" : "scenario",
     availability: meta.availability ?? "active",
     instruction_styles: meta.instruction_styles ?? ["explicit", "natural"],
-    tier: tierOfDifficulty(meta.difficulty),
-    calibration: meta.mission?.calibration ?? "uncalibrated",
+    tier: meta.difficulty_tier ? LEGACY_TIER[meta.difficulty_tier.target] : tierOfDifficulty(meta.difficulty),
+    calibration: meta.difficulty_tier ? LEGACY_CALIBRATION[missionCertification(meta)?.status ?? "UNCALIBRATED"] : meta.mission?.calibration ?? "uncalibrated",
+    difficulty_tier: meta.difficulty_tier ? { ...(missionCertification(meta) as Certification), label: TIER_LABEL[meta.difficulty_tier.target], basis: meta.difficulty_tier.basis } : null,
     mission: meta.mission ?? null,
     maximum_runtime_s: meta.maximum_runtime_s,
     trap_categories: [...new Set(meta.traps.map((t) => t.category))],

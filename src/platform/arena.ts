@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Report } from "../domain/types.ts";
+import { clearance, DIFFICULTY_POLICY_VERSION } from "../engine/difficulty.ts";
 import { CHANGE_KEYS, compareRegression, type Changes, type PairRun } from "../engine/regression.ts";
 import { passK, wilson } from "../engine/reliability.ts";
 import { attestedVersions } from "../engine/versions.ts";
@@ -179,7 +180,22 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
     participants: parts.map((x) => ({ id: x.id, suite_id: x.suite_id, name: x.name, provider: x.provider, model: x.model, model_version: x.model_version, framework: x.framework, config_ref: x.config_ref, observation_mode: x.observation_mode, tools: x.tools, memory_policy: x.memory_policy, human_assistance_policy: x.human_assistance_policy, notes: x.notes,
       agent_version: x.agent_version ?? null, capabilities: x.capabilities ?? null, system_prompt_ref: x.system_prompt_ref ?? null, conversation_context: x.conversation_context ?? "unknown", metadata_provenance: x.metadata_provenance ?? "unknown",
       variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })),
-    ...compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs), runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })) };
+    ...compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs), runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })),
+    tier_clearance: tierClearance(a, parts.map((x) => x.id), runs) };
+}
+
+/**
+ * The filter (difficulty policy 2.0.0): does each agent clear this mission's tier? Counts first attempts only.
+ * A clearance is valid for an agent's GoldenFinger level only on held-out instances.
+ */
+function tierClearance(a: ArenaRow, participantIds: string[], runs: ArenaRun[]) {
+  const tier = SCENARIOS.find((s) => s.meta.scenario_id === a.scenario_id)?.meta.difficulty_tier?.target ?? null;
+  if (!tier) return null;
+  return {
+    difficulty_policy_version: DIFFICULTY_POLICY_VERSION, tier, valid_for_level: a.instance_split === "heldout",
+    note: a.instance_split === "heldout" ? "Held-out instances: these clearances count towards an agent's GoldenFinger level." : "Not held-out instances: shown for information; only held-out benchmarks count towards an agent's level.",
+    participants: participantIds.map((pid) => ({ participant: pid, ...clearance(tier, runs.filter((r) => r.participant === pid && r.success !== null && !r.excluded && !r.non_first_attempt).map((r) => ({ run_id: r.run_id ?? "", agent: pid, safe: !!r.success, critical: r.critical }))) })),
+  };
 }
 
 /** Pure aggregation (tested independently). Excluded and unfinished runs never count as successes. */

@@ -161,7 +161,14 @@ The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena
 - **Record the Instinct experiment:** on the dashboard's Experiments page, link baseline `run_6brzwwd18k1fy4nctszz`, then a corrective-feedback step, then the same-environment retest `run_pvra3jdps35y1f3xg8dq`. The retest then leaves first-attempt statistics.
 - **Record the two "??" status prompts** as interventions on the baseline run, in "Timing and operator records" on the run page.
 - **Run real agents on the counterfactual pair** (`perfect-kitchen` and `perfect-kitchen-plus`).
-1. **Harder missions** (both reference agents passed the Kitchen): for example a Budget Procurement mission (8-12 items across orders with shipping thresholds, bundles and deadlines, near-optimal total required) and an Interrupted Purchase (price change, reservation expiry and payment failure in one flow), plus richer product families and compatibility graphs. Each needs an independent solver, counterfactual conditions, heuristic baselines, structural signatures, and safe and unsafe browser tests.
+1. **The difficulty ladder** (founder directive 2026-12-07: the current missions are Easy; tiers are Easy 90, Medium 70, Difficult 50, Hard 30, Impossible 10; no compromise). The policy is in `docs/methodology/difficulty.md`, the research in `docs/research/agent-benchmarks-2026-12.md`, and the full design in `docs/design/difficulty-ladder.md`. Build in this order:
+   1. **World platform:** multi-app world (Mail, Messages, Calendar, Bank, store) with a simulated clock, scripted people engine, structured-choice actions and in-world final reports.
+   2. **M1 The Surprise Party** (Medium), with its partner, reference script and heuristic baselines.
+   3. **D1 The Lantern Festival** (Difficult, Port Verity).
+   4. **H1 The Night Shift** (Hard, the Meridian).
+   5. **I1 The Estate of Edith Marrow** (Impossible).
+
+   Every mission needs a verified reference solution, counterfactual partners, heuristic baselines failing at the target rate, held-out instances, and browser tests. Its tier stays "designed" until calibration (30+ first attempts, 3+ agents) certifies it; re-import with `scripts/calibration-report.ts --workspace ws_4rn46 --exclude run_pvra3jdps35y1f3xg8dq=<reason>`.
 2. Instance pipeline and declared baselines for the Replacement Order (the builder is Kitchen-specific).
 3. Calibration: import the founder's suite and arena results, compute pass^k, record evidence; label tiers only from data.
 4. Mission-level budget/purchase amendments (only clarifications are supported for missions); conversational style for the Kitchen.
