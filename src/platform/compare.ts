@@ -1,6 +1,25 @@
 import type { Report } from "../domain/types.ts";
+import { pairTimelines } from "../engine/timeline.ts";
 import { attestedVersions } from "../engine/versions.ts";
-import type { RunRow } from "./runs.ts";
+import type { Principal } from "./auth.ts";
+import { AppError, type Bindings } from "./config.ts";
+import { allEvents, getReport, ownedRun, type RunRow } from "./runs.ts";
+
+/** Paired timeline of exactly two of the caller's runs (both must belong to the caller's workspace). */
+export async function pairedTimeline(b: Bindings, p: Principal, idsCsv: string) {
+  const ids = idsCsv.split(",").map((s) => s.trim()).filter(Boolean);
+  if (ids.length !== 2) throw new AppError(400, "invalid_request", "Provide exactly 2 comma-separated run_ids.");
+  const runs = await Promise.all(ids.map((id) => ownedRun(b.DB, p, id)));
+  const [ra, rb] = runs as [RunRow, RunRow];
+  const [ea, eb, pa, pb] = await Promise.all([allEvents(b.DB, ra), allEvents(b.DB, rb), getReport(b.DB, ra.id), getReport(b.DB, rb.id)]);
+  const out = pairTimelines({ run_id: ra.id, events: ea }, { run_id: rb.id, events: eb });
+  const meta = [[ra, pa], [rb, pb]] as const;
+  return {
+    ...out,
+    same_environment: ra.env_hash === rb.env_hash,
+    runs: out.runs.map((t, i) => ({ ...t, labels: JSON.parse((meta[i]?.[0] as RunRow).labels_json) as Record<string, string>, outcome: meta[i]?.[1]?.mission?.outcome ?? meta[i]?.[1]?.task_outcome.status ?? null })),
+  };
+}
 
 export interface Comparison {
   runs: {

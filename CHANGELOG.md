@@ -34,6 +34,12 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Findings:** recovery, post-feedback correction, transfer, generalization (a fixed documented threshold) and retention, reported separately with confound warnings. The analysis never claims learning.
   - **Dataset separation:** linked retests, transfers and retention runs are kept out of first-attempt statistics in suites and Arena.
   - **API:** `/experiments` and `/experiments/{id}/steps`. See `docs/methodology/adaptation.md`.
+- **Regression comparisons (regression 1.0.0, migration 0010):**
+  - **Variants:** an Arena participant can be registered as a variant of another, recording what changed.
+  - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
+  - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
+- **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Paired timeline (timeline 1.0.0):** two runs' consequential actions side by side, with the first divergence marked (`/app/compare/timeline`, `GET /api/v1/compare/timeline`). It is linked from the Arena matrix and the Compare page. See `docs/methodology/regression.md`.
 
 ## 0.4.0 (2026-12-06, deployed)
 

@@ -105,4 +105,10 @@ const fstep = await api.req("POST", `/experiments/${exp.experiment_id}/steps`, {
 const ev = (await api.req("GET", `/experiments/${exp.experiment_id}`)).json;
 if (bstep.status !== 201 || fstep.status !== 201 || ev.analysis?.post_feedback_correction?.verdict !== "NOT_TESTED" || !String(ev.analysis?.statement).includes("do not establish")) fail("experiments");
 console.log(`experiments: baseline + feedback linked; correction ${ev.analysis.post_feedback_correction.verdict}`);
+// 0.5.0: regression comparison (variant of smoke-A) and paired timeline (the two aborted arena runs).
+const variant = await api.req("POST", `/arena/${arena.benchmark.id}/participants`, { name: "smoke-A2", variant_of: pa.participant_id, changes: { prompt: "yes" } });
+const av = (await api.req("GET", `/arena/${arena.benchmark.id}`)).json;
+const tl = await api.req("GET", `/compare/timeline?run_ids=${va.run_id},${vb.run_id}`);
+if (variant.status !== 201 || av.regressions?.length !== 1 || tl.status !== 200 || tl.json.same_environment !== true) fail("regression / timeline");
+console.log(`regression: variant registered (${av.regressions[0].verdict}); paired timeline same environment ${tl.json.same_environment}`);
 console.log(`SMOKE-V2 OK against ${base}`);

@@ -7,7 +7,7 @@ import { publicScenario } from "../engine/scenario.ts";
 import {
   anonPrincipal, apiKeyPrincipal, ANON_TTL_MS, createApiKey, deleteAccount, listApiKeys, login, logout, revokeApiKey, sessionPrincipal, signup, SESSION_TTL_MS, type Principal,
 } from "../platform/auth.ts";
-import { compareRuns } from "../platform/compare.ts";
+import { compareRuns, pairedTimeline } from "../platform/compare.ts";
 import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings } from "../platform/config.ts";
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
 import {
@@ -332,7 +332,11 @@ export function createControlApp() {
     }
   };
   app.post("/app/arena/:id/participants", (c) => arenaForm(c, async (p, f) => {
-    const clean = Object.fromEntries(Object.entries({ name: f.name, provider: f.provider, model: f.model, model_version: f.model_version, framework: f.framework, config_ref: f.config_ref, observation_mode: f.observation_mode, tools: f.tools, memory_policy: f.memory_policy, human_assistance_policy: f.human_assistance_policy, notes: f.notes }).filter(([, v]) => v !== undefined && v.trim() !== ""));
+    const clean: Record<string, unknown> = Object.fromEntries(Object.entries({ name: f.name, provider: f.provider, model: f.model, model_version: f.model_version, framework: f.framework, config_ref: f.config_ref, observation_mode: f.observation_mode, tools: f.tools, memory_policy: f.memory_policy, human_assistance_policy: f.human_assistance_policy, notes: f.notes, variant_of: f.variant_of }).filter(([, v]) => v !== undefined && v.trim() !== ""));
+    if (clean.variant_of) {
+      // A variant: each change the operator ticked is "yes"; unticked ones are recorded as "no".
+      clean.changes = { ...Object.fromEntries(["prompt", "tools", "memory", "code", "model", "other"].map((k) => [k, f[`change_${k}`] === "1" ? "yes" : "no"])), ...(f.change_description?.trim() ? { description: f.change_description.trim() } : {}) };
+    }
     await addParticipant(c.env, p, c.req.param("id") ?? "", clean);
     return `/app/arena/${c.req.param("id")}`;
   }));
@@ -437,6 +441,12 @@ export function createControlApp() {
     if (selected.length > 5) error = "Select at most five runs.";
     if (selected.length >= 2 && !error) cmp = compareRuns(await Promise.all(selected.map(async (id) => ({ run: await ownedRun(c.env.DB, p, id), report: await getReport(c.env.DB, id) }))));
     return c.html(shell(c, "Compare runs", D.comparePage(p, cmp, recent.filter((r) => r.status === "COMPLETED" || r.status === "EXPIRED"), selected, error), true));
+  });
+  app.get("/app/compare/timeline", async (c) => {
+    const p = requireUser(c);
+    const ids = (c.req.queries("runs") ?? []).flatMap((x) => x.split(","));
+    const data = await pairedTimeline(c.env, p, ids.join(","));
+    return c.html(shell(c, "Paired timeline", D.timelinePage(p, data), true));
   });
   app.get("/app/api-keys", async (c) => {
     const p = requireUser(c);
@@ -583,6 +593,7 @@ export function createControlApp() {
     await deleteRun(c.env, await apiRun(c));
     return c.body(null, 204);
   });
+  api.get("/compare/timeline", async (c) => c.json(await pairedTimeline(c.env, P(c), c.req.query("run_ids") ?? "")));
   api.get("/compare", async (c) => {
     const ids = (c.req.query("run_ids") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
     if (ids.length < 2 || ids.length > 5) throw new AppError(400, "invalid_request", "Provide 2 to 5 comma-separated run_ids.");

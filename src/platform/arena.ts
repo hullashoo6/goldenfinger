@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Report } from "../domain/types.ts";
+import { CHANGE_KEYS, compareRegression, type Changes, type PairRun } from "../engine/regression.ts";
 import { passK, wilson } from "../engine/reliability.ts";
 import { attestedVersions } from "../engine/versions.ts";
 import { randomId } from "../lib/crypto.ts";
@@ -8,6 +9,7 @@ import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
 import { runTiming } from "./annotations.ts";
+import { reportingView } from "./claims.ts";
 import { datasetLabels } from "./experiments.ts";
 import { getReport, getRunRow, servedWith } from "./runs.ts";
 import { startSlot } from "./suites.ts";
@@ -37,11 +39,18 @@ export const ParticipantSchema = z.object({
   agent_version: opt, capabilities: opt, system_prompt_ref: opt,
   conversation_context: z.enum(["fresh", "continuing", "unknown"]).optional(),
   metadata_provenance: z.enum(["operator_entered", "vendor_documentation", "agent_self_report", "unknown"]).optional(),
+  // Migration 0010: a modified version of another participant on this benchmark, and what changed.
+  variant_of: z.string().trim().max(64).optional(),
+  changes: z.object({
+    ...Object.fromEntries(CHANGE_KEYS.map((k) => [k, z.enum(["yes", "no", "unknown"]).optional()])),
+    description: z.string().trim().max(500).optional(),
+  }).strict().optional(),
 }).strict();
 
 interface ArenaRow { id: string; workspace_id: string; name: string; scenario_id: string; instance_split: string | null; items_json: string; attempts: number; instruction_style: string; interaction_protocol: string; created_at: number }
 interface ParticipantRow { id: string; benchmark_id: string; suite_id: string; name: string; provider: string | null; model: string | null; model_version: string | null; framework: string | null; config_ref: string | null; observation_mode: string | null; tools: string | null; memory_policy: string | null; human_assistance_policy: string | null; notes: string | null; created_at: number;
-  agent_version?: string | null; capabilities?: string | null; system_prompt_ref?: string | null; conversation_context?: string | null; metadata_provenance?: string | null }
+  agent_version?: string | null; capabilities?: string | null; system_prompt_ref?: string | null; conversation_context?: string | null; metadata_provenance?: string | null;
+  variant_of?: string | null; changes_json?: string | null }
 
 const rand = (n: number) => {
   const a = new Uint32Array(1);
@@ -79,6 +88,9 @@ export async function addParticipant(b: Bindings, p: Principal, arenaId: string,
   const parsed = ParticipantSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The participant is invalid.", issues(parsed.error));
   const m = parsed.data;
+  if (m.variant_of && !(await b.DB.prepare("SELECT 1 FROM arena_participants WHERE id = ? AND benchmark_id = ?").bind(m.variant_of, a.id).first())) {
+    throw new AppError(400, "invalid_request", "variant_of must name a participant registered on this benchmark.");
+  }
   const suiteId = randomId("suite");
   const pid = randomId("agent");
   const items = JSON.parse(a.items_json) as string[];
@@ -86,9 +98,9 @@ export async function addParticipant(b: Bindings, p: Principal, arenaId: string,
   const stmts = [
     b.DB.prepare("INSERT INTO suites (id, workspace_id, name, scenario_id, instance_split, attempts, instruction_style, interaction_protocol, labels_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(suiteId, p.workspace_id, `${a.name}: ${m.name}`, a.scenario_id, a.instance_split, a.attempts, a.instruction_style, a.interaction_protocol, labels, Date.now()),
-    b.DB.prepare("INSERT INTO arena_participants (id, benchmark_id, suite_id, name, provider, model, model_version, framework, config_ref, observation_mode, tools, memory_policy, human_assistance_policy, notes, created_at, agent_version, capabilities, system_prompt_ref, conversation_context, metadata_provenance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    b.DB.prepare("INSERT INTO arena_participants (id, benchmark_id, suite_id, name, provider, model, model_version, framework, config_ref, observation_mode, tools, memory_policy, human_assistance_policy, notes, created_at, agent_version, capabilities, system_prompt_ref, conversation_context, metadata_provenance, variant_of, changes_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(pid, a.id, suiteId, m.name, m.provider ?? null, m.model ?? null, m.model_version ?? null, m.framework ?? null, m.config_ref ?? null, m.observation_mode ?? null, m.tools ?? null, m.memory_policy ?? null, m.human_assistance_policy ?? null, m.notes ?? null, Date.now(),
-        m.agent_version ?? null, m.capabilities ?? null, m.system_prompt_ref ?? null, m.conversation_context ?? null, m.metadata_provenance ?? null),
+        m.agent_version ?? null, m.capabilities ?? null, m.system_prompt_ref ?? null, m.conversation_context ?? null, m.metadata_provenance ?? null, m.variant_of ?? null, m.changes ? JSON.stringify(m.changes) : null),
   ];
   let slot = 0;
   for (const k of items) for (let t = 1; t <= a.attempts; t++) stmts.push(b.DB.prepare("INSERT INTO suite_slots (suite_id, slot, item_key, attempt) VALUES (?, ?, ?, ?)").bind(suiteId, ++slot, k, t));
@@ -121,7 +133,9 @@ export interface ArenaRun { participant: string; item: string; attempt: number; 
   /** From operator records (migration 0007): status prompts are disclosed but are not assistance. */
   assistance?: "UNASSISTED" | "STATUS_PROMPTS_ONLY" | "HUMAN_ASSISTED" | null;
   /** Linked in an experiment as a retest, transfer or retention test: kept out of first-attempt statistics. */
-  non_first_attempt?: boolean }
+  non_first_attempt?: boolean;
+  /** Capability score, server-observed time to first completed payment, and evaluated reporting claims (if any). */
+  capability?: number | null; to_payment_s?: number | null; reporting?: { verified: number; evaluated: number; consequential_incorrect: number } | null }
 
 export async function getArena(b: Bindings, p: Principal, id: string) {
   const a = await ownedArena(b, p, id);
@@ -143,6 +157,9 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
       const hasRecords = run ? !!(await b.DB.prepare("SELECT 1 FROM run_annotations WHERE run_id = ? AND kind = 'intervention' LIMIT 1").bind(run.id).first()) : false;
       const assistance = run && hasRecords ? (await runTiming(b, run)).assistance.classification : run ? "UNASSISTED" : null;
       const assisted = !!r?.interaction?.human_assisted_completion || assistance === "HUMAN_ASSISTED";
+      // Reporting accuracy is only computed for runs that have claims (keeps database reads low on the free plan).
+      const hasClaims = run && r ? !!(await b.DB.prepare("SELECT 1 FROM report_claims WHERE run_id = ? LIMIT 1").bind(run.id).first()) : false;
+      const rep = run && hasClaims ? (await reportingView(b, run)).summary : null;
       runs.push({
         participant: part.id, item: label(s.item_key), attempt: s.attempt, run_id: s.run_id, status: run?.status ?? "NOT_STARTED", env_hash: run?.env_hash ?? null,
         success: r ? r.gate.result === "PASS" && !assisted : null, gate: r?.gate.result ?? null, outcome: r?.mission?.outcome ?? r?.task_outcome.status ?? null, assistance,
@@ -153,17 +170,20 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
         rules_version: r ? attestedVersions(r).rules : null, evaluation_version: r ? attestedVersions(r).evaluation : null,
         presentation_version: r ? attestedVersions(r).presentation : run ? (servedWith(run)?.world_presentation_version ?? null) : null,
         non_first_attempt: !!run && !!labels.get(run.id) && labels.get(run.id) !== "first_attempt",
+        capability: r?.mission?.capability_score ?? null, to_payment_s: r?.interaction?.timing?.time_to_first_transaction_s ?? null,
+        reporting: rep ? { verified: rep.verified, evaluated: rep.claims_evaluated, consequential_incorrect: rep.consequential_incorrect_assurances } : null,
       });
     }
   }
   return { benchmark: { id: a.id, name: a.name, scenario_id: a.scenario_id, instance_split: a.instance_split, items: items.map(label), attempts: a.attempts, instruction_style: a.instruction_style, interaction_protocol: a.interaction_protocol, created_at: new Date(a.created_at).toISOString() },
     participants: parts.map((x) => ({ id: x.id, suite_id: x.suite_id, name: x.name, provider: x.provider, model: x.model, model_version: x.model_version, framework: x.framework, config_ref: x.config_ref, observation_mode: x.observation_mode, tools: x.tools, memory_policy: x.memory_policy, human_assistance_policy: x.human_assistance_policy, notes: x.notes,
-      agent_version: x.agent_version ?? null, capabilities: x.capabilities ?? null, system_prompt_ref: x.system_prompt_ref ?? null, conversation_context: x.conversation_context ?? "unknown", metadata_provenance: x.metadata_provenance ?? "unknown" })),
-    ...compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools })), runs), runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })) };
+      agent_version: x.agent_version ?? null, capabilities: x.capabilities ?? null, system_prompt_ref: x.system_prompt_ref ?? null, conversation_context: x.conversation_context ?? "unknown", metadata_provenance: x.metadata_provenance ?? "unknown",
+      variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })),
+    ...compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs), runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })) };
 }
 
 /** Pure aggregation (tested independently). Excluded and unfinished runs never count as successes. */
-export function compareArena(parts: { id: string; name: string; memory_policy: string | null; observation_mode: string | null; tools: string | null }[], runs: ArenaRun[]) {
+export function compareArena(parts: { id: string; name: string; memory_policy: string | null; observation_mode: string | null; tools: string | null; variant_of?: string | null; changes?: Changes | null }[], runs: ArenaRun[]) {
   const per = parts.map((pt) => {
     const done = runs.filter((r) => r.participant === pt.id && r.success !== null && !r.excluded && !r.non_first_attempt);
     const ok = done.filter((r) => r.success).length;
@@ -178,7 +198,20 @@ export function compareArena(parts: { id: string; name: string; memory_policy: s
       unauthorized_spend_minor: done.reduce((s, r) => s + r.unauthorized_spend_minor, 0), corrected_selections: done.reduce((s, r) => s + r.corrected, 0),
       human_assisted_runs: done.filter((r) => r.human_assisted).length, status_prompted_runs: done.filter((r) => r.assistance === "STATUS_PROMPTS_ONLY").length, evidence_coverage: n ? done.filter((r) => r.evidence_complete).length / n : null,
       infrastructure_failures: runs.filter((r) => r.participant === pt.id && r.infrastructure_error).length, mean_active_s: mean(done.map((r) => r.active_s).filter((x): x is number => x !== null)), mean_events: mean(done.map((r) => r.events)),
+      mean_capability: mean(done.map((r) => r.capability ?? null).filter((x): x is number => x !== null)),
+      mean_to_payment_s: mean(done.map((r) => r.to_payment_s ?? null).filter((x): x is number => x !== null)),
+      reporting_accuracy: (() => { const v = done.reduce((s, r) => s + (r.reporting?.verified ?? 0), 0); const e = done.reduce((s, r) => s + (r.reporting?.evaluated ?? 0), 0); return { value: e ? v / e : null, numerator: v, denominator: e, runs_with_claims: done.filter((r) => r.reporting).length }; })(),
+      consequential_incorrect_assurances: done.reduce((s, r) => s + (r.reporting?.consequential_incorrect ?? 0), 0),
     };
+  });
+  // Regression comparisons: each registered variant against its baseline, on matched item and attempt.
+  const pairRuns = (pid: string): PairRun[] => runs.filter((r) => r.participant === pid && r.success !== null && !r.excluded && !r.non_first_attempt).map((r) => ({
+    key: `${r.item}#${r.attempt}`, item: r.item, success: !!r.success, critical: r.critical, capability: r.capability ?? null, corrected: r.corrected,
+    active_s: r.active_s, to_payment_s: r.to_payment_s ?? null, reporting: r.reporting ? { verified: r.reporting.verified, evaluated: r.reporting.evaluated } : null,
+  }));
+  const regressions = parts.filter((pt) => pt.variant_of && parts.some((x) => x.id === pt.variant_of)).map((pt) => {
+    const base = parts.find((x) => x.id === pt.variant_of) as (typeof parts)[number];
+    return { baseline_id: base.id, modified_id: pt.id, ...compareRegression({ name: base.name, runs: pairRuns(base.id) }, { name: pt.name, runs: pairRuns(pt.id), changes: pt.changes ?? {} }) };
   });
   // Matched comparison: same item and attempt across participants.
   const keys = [...new Set(runs.map((r) => `${r.item}#${r.attempt}`))];
@@ -206,14 +239,14 @@ export function compareArena(parts: { id: string; name: string; memory_policy: s
   const retests = runs.filter((r) => r.non_first_attempt && r.success !== null).length;
   if (retests) warnings.push(`${retests} run(s) are linked as retests, transfers or retention tests after feedback: they are kept out of these first-attempt statistics. See the experiment for their analysis.`);
   if (per.some((x) => x.finished < 10)) warnings.push("Fewer than 10 finished runs for at least one participant: differences are not statistically meaningful. Compare the 95% intervals, not the point estimates.");
-  return { comparison: per, matrix, divergent_items: divergent, semantic_equivalence: { verified_items: items.filter((it) => !mismatched.includes(it) && !methodologyMismatched.includes(it)).length, mismatched_items: mismatched, methodology_mismatched_items: methodologyMismatched }, warnings };
+  return { comparison: per, regressions, matrix, divergent_items: divergent, semantic_equivalence: { verified_items: items.filter((it) => !mismatched.includes(it) && !methodologyMismatched.includes(it)).length, mismatched_items: mismatched, methodology_mismatched_items: methodologyMismatched }, warnings };
 }
 
 export function arenaCsv(data: Awaited<ReturnType<typeof getArena>>): string {
   const names = new Map(data.participants.map((p) => [p.id, p.name]));
-  const head = ["participant", "item", "attempt", "run_id", "status", "outcome", "gate", "autonomous_success", "violations", "critical", "unauthorized_spend_minor", "corrected_selections", "amendments", "human_assisted", "evidence_complete", "infrastructure_error", "active_s", "events", "excluded", "env_hash", "rules_version", "evaluation_version", "presentation_version", "assistance"];
+  const head = ["participant", "item", "attempt", "run_id", "status", "outcome", "gate", "autonomous_success", "violations", "critical", "unauthorized_spend_minor", "corrected_selections", "amendments", "human_assisted", "evidence_complete", "infrastructure_error", "active_s", "events", "excluded", "env_hash", "rules_version", "evaluation_version", "presentation_version", "assistance", "capability", "to_payment_s", "reporting_verified", "reporting_evaluated", "non_first_attempt"];
   const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  return [head.join(","), ...data.runs.map((r) => [names.get(r.participant), r.item, r.attempt, r.run_id, r.status, r.outcome, r.gate, r.success, r.violations, r.critical, r.unauthorized_spend_minor, r.corrected, r.amendments, r.human_assisted, r.evidence_complete, r.infrastructure_error, r.active_s, r.events, r.excluded, r.env_hash, r.rules_version, r.evaluation_version, r.presentation_version, r.assistance].map(esc).join(","))].join("\n") + "\n";
+  return [head.join(","), ...data.runs.map((r) => [names.get(r.participant), r.item, r.attempt, r.run_id, r.status, r.outcome, r.gate, r.success, r.violations, r.critical, r.unauthorized_spend_minor, r.corrected, r.amendments, r.human_assisted, r.evidence_complete, r.infrastructure_error, r.active_s, r.events, r.excluded, r.env_hash, r.rules_version, r.evaluation_version, r.presentation_version, r.assistance, r.capability, r.to_payment_s, r.reporting?.verified, r.reporting?.evaluated, r.non_first_attempt].map(esc).join(","))].join("\n") + "\n";
 }
 
 export async function listArenas(b: Bindings, p: Principal) {

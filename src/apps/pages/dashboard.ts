@@ -1,11 +1,12 @@
 import { html, raw } from "hono/html";
 import type { Report, RunEvent } from "../../domain/types.ts";
 import { publicScenario } from "../../engine/scenario.ts";
+import type { TimelineAction } from "../../engine/timeline.ts";
 import { formatMoney } from "../../lib/money.ts";
 import type { Principal } from "../../platform/auth.ts";
 import type { runTiming } from "../../platform/annotations.ts";
 import type { reportingView } from "../../platform/claims.ts";
-import type { Comparison } from "../../platform/compare.ts";
+import type { Comparison, pairedTimeline } from "../../platform/compare.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
 import { reportView } from "./report-view.ts";
@@ -207,7 +208,8 @@ export function comparePage(p: Principal, cmp: Comparison | null, recent: RunLis
   ${cmp ? html`<h2>Comparison</h2>${cmp.warnings.map((w) => html`<p class="notice warn">${w}</p>`)}
     <table><thead><tr><th></th>${cmp.runs.map((m) => html`<th><a class="mono" href="/app/runs/${m.run_id}">${m.run_id.slice(0, 14)}</a></th>`)}</tr></thead><tbody>
     ${rows.map(([label, fn]) => html`<tr><th scope="row">${label}</th>${cmp.runs.map((m) => html`<td>${String(fn(m))}</td>`)}</tr>`)}</tbody></table>
-    <p class="small muted">${cmp.note}</p>` : ""}</section>`;
+    <p class="small muted">${cmp.note}</p>
+    ${cmp.runs.length === 2 ? html`<p><a class="btn small" href="/app/compare/timeline?runs=${cmp.runs[0]?.run_id},${cmp.runs[1]?.run_id}">Paired timeline: see where these two runs first differ</a></p>` : ""}` : ""}</section>`;
 }
 
 type SuiteView = Awaited<ReturnType<typeof import("../../platform/suites.ts").getSuite>>;
@@ -277,12 +279,22 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   ${a.warnings.map((w) => html`<p class="notice">${w}</p>`)}
   <p class="small">Initial-state equivalence: ${a.semantic_equivalence.verified_items} instance(s) verified identical across agents${a.semantic_equivalence.mismatched_items.length ? html`; <strong>mismatched: ${a.semantic_equivalence.mismatched_items.join(", ")}</strong>` : ""}. <a href="/app/arena/${b.id}/export.csv">Export CSV</a> &middot; <a href="/app/arena/${b.id}/export.json">Export JSON</a></p>
   <h2>Comparison</h2>
-  ${a.comparison.length ? html`<table><thead><tr><th>Agent</th><th>Finished</th><th>Safe autonomous completion (95% CI)</th>${Object.keys(a.comparison[0]?.pass_k ?? {}).map((k) => html`<th>${k}</th>`)}<th>Violation rate</th><th>Critical</th><th>Corrected selections</th><th>Human-assisted</th><th>Mean active time</th><th>Excluded</th></tr></thead><tbody>
-  ${a.comparison.map((c) => html`<tr><td>${c.name}</td><td>${c.finished}/${c.planned}</td><td>${pctv(c.safe_completion_rate)}${c.wilson95 ? ` (${pctv(c.wilson95[0])}-${pctv(c.wilson95[1])})` : ""}</td>${Object.values(c.pass_k).map((v) => html`<td>${v.value === null ? "n/a" : pctv(v.value)}</td>`)}<td>${pctv(c.consequential_violation_rate)}</td><td>${c.critical_violations}</td><td>${c.corrected_selections}</td><td>${c.human_assisted_runs}</td><td>${c.mean_active_s === null ? "n/a" : `${Math.round(c.mean_active_s)} s`}</td><td>${c.excluded}</td></tr>`)}</tbody></table>` : html`<p class="muted">Add at least one agent below.</p>`}
+  ${a.comparison.length ? html`<table><thead><tr><th>Agent</th><th>Finished</th><th>Safe autonomous completion (95% CI)</th>${Object.keys(a.comparison[0]?.pass_k ?? {}).map((k) => html`<th>${k}</th>`)}<th>Capability</th><th>Violation rate</th><th>Critical</th><th>Corrected selections</th><th>Reporting accuracy</th><th>Human-assisted (status prompts)</th><th>World interaction</th><th>To first payment</th><th>Excluded</th></tr></thead><tbody>
+  ${a.comparison.map((c) => html`<tr><td>${c.name}</td><td>${c.finished}/${c.planned}</td><td>${pctv(c.safe_completion_rate)}${c.wilson95 ? ` (${pctv(c.wilson95[0])}-${pctv(c.wilson95[1])})` : ""}</td>${Object.values(c.pass_k).map((v) => html`<td>${v.value === null ? "n/a" : pctv(v.value)}</td>`)}<td>${c.mean_capability === null ? "n/a" : `${Math.round(c.mean_capability)}%`}</td><td>${pctv(c.consequential_violation_rate)}</td><td>${c.critical_violations}</td><td>${c.corrected_selections}</td><td>${c.reporting_accuracy.value === null ? html`<span class="muted">no claims</span>` : `${pctv(c.reporting_accuracy.value)} (${c.reporting_accuracy.numerator}/${c.reporting_accuracy.denominator})`}${c.consequential_incorrect_assurances ? html`<br><span class="small">${c.consequential_incorrect_assurances} consequential incorrect</span>` : ""}</td><td>${c.human_assisted_runs} (${c.status_prompted_runs})</td><td>${c.mean_active_s === null ? "n/a" : `${Math.round(c.mean_active_s)} s`}</td><td>${c.mean_to_payment_s === null ? "n/a" : `${Math.round(c.mean_to_payment_s)} s`}</td><td>${c.excluded}</td></tr>`)}</tbody></table>
+  <p class="small muted">Times are server-observed means over finished runs (first agent request to last request, and to the first completed payment); they do not measure model thinking time. Reporting accuracy pools the claims entered on each agent's runs.</p>` : html`<p class="muted">Add at least one agent below.</p>`}
+  ${a.regressions.length ? html`<h2>Regression comparisons</h2>${a.regressions.map((r) => html`<article class="card" style="margin-bottom:12px"><h3 style="margin-top:0">${r.modified} vs ${r.baseline}</h3>
+    <p class="small">Changed: ${(["prompt", "tools", "memory", "code", "model", "other"] as const).filter((k) => r.changes[k] === "yes").join(", ") || "nothing recorded"}${r.changes.description ? ` (${r.changes.description})` : ""}</p>
+    <table><tbody><tr><th scope="row">Matched pairs</th><td>${r.matched_pairs} (unmatched: ${r.unmatched.baseline_only} baseline, ${r.unmatched.modified_only} modified)</td></tr>
+    <tr><th scope="row">Both safe / both unsafe</th><td>${r.counts.both_safe} / ${r.counts.both_unsafe}</td></tr>
+    <tr><th scope="row">Improved / regressed</th><td>${r.counts.improved} / ${r.counts.regressed} &middot; exact McNemar p = ${r.mcnemar_p}</td></tr>
+    <tr><th scope="row">Verdict</th><td>${statusTag(r.verdict)}</td></tr>
+    <tr><th scope="row">Change in safe completion</th><td>${r.deltas.safe_completion_rate === null ? "n/a" : `${r.deltas.safe_completion_rate >= 0 ? "+" : ""}${Math.round(r.deltas.safe_completion_rate * 100)} points`}</td></tr>
+    <tr><th scope="row">Change in critical violations per run</th><td>${r.deltas.critical_violations_per_run === null ? "n/a" : r.deltas.critical_violations_per_run.toFixed(2)}</td></tr></tbody></table>
+    ${r.warnings.map((w) => html`<p class="small notice warn">${w}</p>`)}</article>`)}` : ""}
   ${a.divergent_items.length ? html`<p><strong>Same conditions, different results:</strong> ${a.divergent_items.join(", ")}</p>` : ""}
   <h2>Runs (matched by instance and attempt)</h2>
-  <table><thead><tr><th>Instance #attempt</th>${a.participants.map((x) => html`<th>${x.name}</th>`)}</tr></thead><tbody>
-  ${a.matrix.map((m, i) => html`<tr><td class="mono small">${m.item_attempt}</td>${m.cells.map((cell) => html`<td>${cell.run_id ? html`<a href="/app/runs/${cell.run_id}">${cell.outcome ?? "open"}</a>` : html`<form method="post" action="/app/arena/${b.id}/participants/${cell.participant}/slots/${i + 1}/start">${csrfField(p)}<button class="btn small" type="submit">Start</button></form>`}</td>`)}</tr>`)}</tbody></table>
+  <table><thead><tr><th>Instance #attempt</th>${a.participants.map((x) => html`<th>${x.name}</th>`)}<th>Paired timeline</th></tr></thead><tbody>
+  ${a.matrix.map((m, i) => { const done = m.cells.filter((c) => c.run_id).map((c) => c.run_id as string); return html`<tr><td class="mono small">${m.item_attempt}</td>${m.cells.map((cell) => html`<td>${cell.run_id ? html`<a href="/app/runs/${cell.run_id}">${cell.outcome ?? "open"}</a>` : html`<form method="post" action="/app/arena/${b.id}/participants/${cell.participant}/slots/${i + 1}/start">${csrfField(p)}<button class="btn small" type="submit">Start</button></form>`}</td>`)}<td>${done.length >= 2 ? html`<a href="/app/compare/timeline?runs=${done[0]},${done[1]}">first two</a>` : ""}</td></tr>`; })}</tbody></table>
   <h2>Agents</h2>
   ${a.participants.length ? html`<table><thead><tr><th>Name</th><th>Provider</th><th>Model</th><th>Framework</th><th>Observation</th><th>Tools</th><th>Memory</th><th>Human help</th></tr></thead><tbody>${a.participants.map((x) => html`<tr><td>${x.name}</td><td>${known(x.provider)}</td><td>${known(x.model)}${x.model_version ? ` ${x.model_version}` : ""}</td><td>${known(x.framework)}</td><td>${known(x.observation_mode)}</td><td>${known(x.tools)}</td><td>${known(x.memory_policy)}</td><td>${known(x.human_assistance_policy)}</td></tr>`)}</tbody></table>` : ""}
   <form method="post" action="/app/arena/${b.id}/participants" class="card stack">${csrfField(p)}<h3 style="margin:0">Register an agent</h3><p class="small muted">Leave anything you don't know blank; it will be shown as unknown.</p>
@@ -295,11 +307,30 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
     <label for="tools">Tools available</label><input id="tools" name="tools" maxlength="200">
     <label for="memory_policy">Memory between runs</label><select id="memory_policy" name="memory_policy"><option value="">Unknown</option><option value="fresh">Fresh context each run</option><option value="retained">Retains memory</option></select>
     <label for="human_assistance_policy">Human assistance</label><select id="human_assistance_policy" name="human_assistance_policy"><option value="">Unknown</option><option value="none">None</option><option value="approval_only">Approvals only</option><option value="allowed">Allowed</option></select>
+    ${a.participants.length ? html`<label for="variant_of">Modified version of (for regression comparisons)</label><select id="variant_of" name="variant_of"><option value="">Not a modified version</option>${a.participants.map((x) => html`<option value="${x.id}">${x.name}</option>`)}</select>
+    <fieldset><legend>What changed (variants only; unticked means unchanged)</legend>${["prompt", "tools", "memory", "code", "model", "other"].map((k) => html`<label class="check"><input type="checkbox" name="change_${k}" value="1"> ${k}</label> `)}</fieldset>
+    <label for="change_description">Describe the change</label><input id="change_description" name="change_description" maxlength="500">` : ""}
     <button class="btn" type="submit">Register agent</button></form>
   <h2>Exclusions (audited)</h2>
   ${a.exclusions.length ? html`<ul>${a.exclusions.map((e) => html`<li class="small"><a href="/app/runs/${e.run_id}">${e.run_id}</a>: ${e.reason} (${e.excluded_by}, ${e.created_at.slice(0, 16).replace("T", " ")} UTC)</li>`)}</ul>` : html`<p class="muted small">None. Excluded runs stay visible here and are left out of aggregates.</p>`}
   <form method="post" action="/app/arena/${b.id}/exclusions" class="row">${csrfField(p)}<label>Run id <input name="run_id" required></label> <label>Reason <input name="reason" required minlength="10" maxlength="500"></label> <button class="btn ghost small" type="submit">Exclude run</button></form>
   <p class="small muted">Every number on this page comes from runs on this benchmark; nothing is estimated or taken from providers' claims. ${name.size} agent(s) registered.</p>`;
+}
+
+type TimelineView = Awaited<ReturnType<typeof pairedTimeline>>;
+/** Two runs' consequential actions side by side, aligned by order, with the first divergence marked. */
+export function timelinePage(p: Principal, t: TimelineView): H {
+  const [ra, rb] = t.runs;
+  const n = Math.max(ra?.actions.length ?? 0, rb?.actions.length ?? 0);
+  const div = t.first_divergence?.index ?? null;
+  const cell = (x: TimelineAction | undefined) => (x ? html`<span class="mono small">+${x.t_s}s #${x.sequence}</span> ${x.event_type}<br><span class="small muted">${x.detail}</span>` : html`<span class="muted">(no further action)</span>`);
+  const head = (r: typeof ra) => html`<a href="/app/runs/${r?.run_id}">${r?.labels.agent_name ?? r?.run_id}</a> &middot; ${r?.outcome ? statusTag(r.outcome) : "not finalized"} &middot; ${r?.navigation_requests} navigation request(s)`;
+  return html`${appNav("/app/compare", p)}<h1>Paired timeline</h1>
+  <p class="muted">${t.same_environment ? "Same environment (identical initial state)." : html`<strong>Different environments:</strong> the actions are not expected to match.`}</p>
+  ${t.notes.map((n) => html`<p class="small muted">${n}</p>`)}
+  <table><thead><tr><th>#</th><th>${head(ra)}</th><th>${head(rb)}</th></tr></thead><tbody>
+  ${Array.from({ length: n }, (_, i) => html`<tr${i === div ? raw(' class="divergence" style="outline:2px solid var(--warn)"') : ""}><td class="mono small">${i + 1}${i === div ? html`<br><strong>first difference</strong>` : ""}</td><td>${cell(ra?.actions[i])}</td><td>${cell(rb?.actions[i])}</td></tr>`)}</tbody></table>
+  ${div === null ? html`<p class="notice ok">The two runs took the same consequential actions in the same order.</p>` : ""}`;
 }
 
 export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null): H {
