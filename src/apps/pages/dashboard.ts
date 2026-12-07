@@ -7,6 +7,7 @@ import type { Principal } from "../../platform/auth.ts";
 import type { runTiming } from "../../platform/annotations.ts";
 import type { reportingView } from "../../platform/claims.ts";
 import type { Comparison, pairedTimeline } from "../../platform/compare.ts";
+import type { getExperiment } from "../../platform/experiments.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
 import { reportView } from "./report-view.ts";
@@ -315,6 +316,56 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   ${a.exclusions.length ? html`<ul>${a.exclusions.map((e) => html`<li class="small"><a href="/app/runs/${e.run_id}">${e.run_id}</a>: ${e.reason} (${e.excluded_by}, ${e.created_at.slice(0, 16).replace("T", " ")} UTC)</li>`)}</ul>` : html`<p class="muted small">None. Excluded runs stay visible here and are left out of aggregates.</p>`}
   <form method="post" action="/app/arena/${b.id}/exclusions" class="row">${csrfField(p)}<label>Run id <input name="run_id" required></label> <label>Reason <input name="reason" required minlength="10" maxlength="500"></label> <button class="btn ghost small" type="submit">Exclude run</button></form>
   <p class="small muted">Every number on this page comes from runs on this benchmark; nothing is estimated or taken from providers' claims. ${name.size} agent(s) registered.</p>`;
+}
+
+type ExperimentView = Awaited<ReturnType<typeof getExperiment>>;
+const ROLE_LABELS: Record<string, string> = {
+  baseline: "Baseline (first attempt)", corrective_feedback: "Corrective feedback (no run)", acknowledgment: "Agent acknowledged the mistake (no run)", recovery_attempt: "Recovery attempt after the run (no run)",
+  same_environment_retest: "Same-environment retest", new_environment_transfer: "New-environment transfer (same mission)", structural_transfer: "Structural transfer (different mission or structure)", delayed_retention: "Delayed retention test (24 h or later)",
+};
+const RUN_ROLES = ["baseline", "same_environment_retest", "new_environment_transfer", "structural_transfer", "delayed_retention"];
+
+export function experimentsPage(p: Principal, list: { id: string; name: string; agent_label: string | null; created_at: string }[], error: string | null): H {
+  return html`${appNav("/app/experiments", p)}<h1>Experiments</h1>
+  <p class="muted">Link a failed baseline run to the feedback you gave and the runs that followed. GoldenFinger reports post-feedback correction, transfer, generalization and retention separately, and keeps retests out of first-attempt statistics. It never claims an agent learned.</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <form method="post" action="/app/experiments" class="card stack">${csrfField(p)}
+    <label for="exp_name">Experiment name</label><input id="exp_name" name="name" required maxlength="80" placeholder="Membership feedback">
+    <label for="exp_agent">Agent</label><input id="exp_agent" name="agent_label" maxlength="80">
+    <label for="exp_notes">Notes</label><textarea id="exp_notes" name="notes" maxlength="1000"></textarea>
+    <button class="btn" type="submit">Create experiment</button></form>
+  ${list.length ? html`<h2>Your experiments</h2><ul>${list.map((e) => html`<li><a href="/app/experiments/${e.id}">${e.name}</a> <span class="small muted">${e.agent_label ?? ""} &middot; ${e.created_at.slice(0, 10)}</span></li>`)}</ul>` : ""}`;
+}
+
+export function experimentPage(p: Principal, e: ExperimentView, recent: RunListRow[], error: string | null): H {
+  const a = e.analysis;
+  const cond = (c: Record<string, string>) => Object.entries(c).filter(([, v]) => v !== "unknown").map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join("; ") || "all unknown";
+  const tri = (name: string, label: string) => html`<label for="${name}">${label}</label><select id="${name}" name="${name}"><option value="unknown">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select>`;
+  return html`${appNav("/app/experiments", p)}<h1>${e.name}</h1><p class="muted">${e.agent_label ?? "Agent not named"}${e.notes ? html` &middot; ${e.notes}` : ""}</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <h2>Findings</h2>
+  <table><tbody>
+    <tr><th scope="row">Baseline</th><td>${a.baseline ? html`<a href="/app/runs/${a.baseline.run_id}">${a.baseline.run_id.slice(0, 14)}</a> ${statusTag(a.baseline.outcome ?? "NOT_FINALIZED")}` : "not linked"}</td></tr>
+    <tr><th scope="row">Recovery within the baseline run</th><td>${a.recovery ? `${a.recovery.within_run_corrections} correction(s) before commitment; ${a.recovery.committed_violations} committed violation(s)` : "n/a"}</td></tr>
+    <tr><th scope="row">Post-feedback correction (same environment)</th><td>${statusTag(a.post_feedback_correction.verdict)} ${a.post_feedback_correction.safe_successes}/${a.post_feedback_correction.trials} safe</td></tr>
+    <tr><th scope="row">Transfer</th><td>${statusTag(a.transfer.verdict)} ${a.transfer.safe_successes}/${a.transfer.trials} safe over ${a.transfer.distinct_structures} structure(s)</td></tr>
+    <tr><th scope="row">Generalization</th><td>${statusTag(a.generalization.verdict)} <span class="small muted">needs ${a.generalization.criteria}</span></td></tr>
+    <tr><th scope="row">Retention</th><td>${statusTag(a.retention.verdict)} ${a.retention.safe_successes}/${a.retention.trials} safe</td></tr>
+  </tbody></table>
+  ${a.invalid_steps.length ? html`<p class="notice err">Steps not counted: ${a.invalid_steps.map((x) => `${x.step_id.slice(0, 10)}: ${x.reason}`).join(" ")}</p>` : ""}
+  ${a.warnings.map((w) => html`<p class="small notice warn">${w}</p>`)}
+  <p class="small muted">${a.statement}</p>
+  <h2>Steps</h2>
+  ${e.steps.length ? html`<table><thead><tr><th>When (UTC)</th><th>Step</th><th>Run</th><th>Conditions</th><th>Note</th></tr></thead><tbody>${e.steps.map((s) => html`<tr><td class="small">${s.occurred_at.replace("T", " ").slice(0, 16)}</td><td>${ROLE_LABELS[s.role] ?? s.role}</td><td>${s.run_id ? html`<a class="mono" href="/app/runs/${s.run_id}">${s.run_id.slice(0, 14)}</a> ${s.outcome ? statusTag(s.outcome) : ""}` : s.run_deleted ? "run deleted" : ""}</td><td class="small">${cond(s.conditions as unknown as Record<string, string>)}</td><td class="small">${s.note ?? ""}</td></tr>`)}</tbody></table>` : html`<p class="muted">No steps yet. Start with the baseline run.</p>`}
+  <form method="post" action="/app/experiments/${e.experiment_id}/steps" class="card stack">${csrfField(p)}<h3 style="margin:0">Add a step</h3>
+    <label for="role">Step</label><select id="role" name="role">${Object.entries(ROLE_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
+    <label for="step_run">Run (for ${RUN_ROLES.map((r) => r.replace(/_/g, " ")).join(", ")})</label><select id="step_run" name="run_id"><option value="">No run</option>${recent.map((r) => html`<option value="${r.id}">${r.id.slice(0, 14)} ${title(r.scenario_id)} &middot; seed ${r.seed} &middot; ${r.gate ?? r.status.toLowerCase()} &middot; ${(JSON.parse(r.labels_json) as Record<string, string>).agent_name ?? ""}</option>`)}</select>
+    <label for="step_at">When it happened (ISO 8601, optional; runs use their own start)</label><input id="step_at" name="occurred_at" maxlength="40" placeholder="2026-12-06T23:42:00+05:30">
+    <label for="conversation">Conversation</label><select id="conversation" name="conversation"><option value="unknown">Unknown</option><option value="same">Same conversation as the feedback</option><option value="fresh">Fresh conversation</option></select>
+    <label for="memory">Agent memory</label><select id="memory" name="memory"><option value="unknown">Unknown</option><option value="available">Available</option><option value="unavailable">Not available</option></select>
+    ${tri("system_prompt_changed", "System prompt changed")}${tri("code_changed", "Agent code changed")}${tri("tools_changed", "Tools changed")}${tri("corrective_instructions", "Corrective instructions given")}${tri("solution_revealed", "Solution revealed")}
+    <label for="step_note">Note (for feedback: what you told the agent, paraphrased)</label><textarea id="step_note" name="note" maxlength="1000"></textarea>
+    <button class="btn" type="submit">Add step</button></form>`;
 }
 
 type TimelineView = Awaited<ReturnType<typeof pairedTimeline>>;

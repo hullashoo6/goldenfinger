@@ -442,6 +442,39 @@ export function createControlApp() {
     if (selected.length >= 2 && !error) cmp = compareRuns(await Promise.all(selected.map(async (id) => ({ run: await ownedRun(c.env.DB, p, id), report: await getReport(c.env.DB, id) }))));
     return c.html(shell(c, "Compare runs", D.comparePage(p, cmp, recent.filter((r) => r.status === "COMPLETED" || r.status === "EXPIRED"), selected, error), true));
   });
+  app.get("/app/experiments", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Experiments", D.experimentsPage(p, await listExperiments(c.env, p), c.req.query("e") ?? null), true));
+  });
+  app.post("/app/experiments", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    try {
+      const e = await createExperiment(c.env, p, Object.fromEntries(Object.entries({ name: f.name, agent_label: f.agent_label, notes: f.notes }).filter(([, v]) => v !== undefined && v.trim() !== "")));
+      return c.redirect(`/app/experiments/${e.experiment_id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/experiments?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+  });
+  app.get("/app/experiments/:id", async (c) => {
+    const p = requireUser(c);
+    const [e, { runs }] = await Promise.all([getExperiment(c.env, p, c.req.param("id")), listRuns(c.env.DB, p, { limit: 50 })]);
+    return c.html(shell(c, "Experiment", D.experimentPage(p, e, runs, c.req.query("e") ?? null), true));
+  });
+  app.post("/app/experiments/:id/steps", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    const id = c.req.param("id");
+    const conditions = Object.fromEntries(["conversation", "memory", "system_prompt_changed", "code_changed", "tools_changed", "corrective_instructions", "solution_revealed"].filter((k) => f[k]).map((k) => [k, f[k]]));
+    try {
+      await addStep(c.env, p, id, { role: f.role, ...(f.run_id?.trim() ? { run_id: f.run_id.trim() } : {}), ...(f.note?.trim() ? { note: f.note.trim() } : {}), ...(f.occurred_at?.trim() ? { occurred_at: f.occurred_at.trim() } : {}), conditions });
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/experiments/${id}?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);
+      throw e;
+    }
+    return c.redirect(`/app/experiments/${id}`, 303);
+  });
   app.get("/app/compare/timeline", async (c) => {
     const p = requireUser(c);
     const ids = (c.req.queries("runs") ?? []).flatMap((x) => x.split(","));
