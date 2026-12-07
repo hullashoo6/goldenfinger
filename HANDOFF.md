@@ -134,9 +134,10 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
 - **Throwaway data:** live checks leave smoke-test accounts and runs.
 - **Wrangler:** must be signed in as hullasho7 (see section 2).
 
-**Last verified (session 2):**
-- 547 automated tests, 24 browser tests, policy checks and the docs check.
-- Both live checks after every deploy, the last one including the Plus variant.
+**Last verified (session 2, after the four realm worlds):**
+- 589 automated tests, 24 browser tests, policy checks and the docs check.
+- Both live checks against production. The second one starts all four realm missions, each served in its own world.
+- **Tool note:** a first live-check attempt failed on a network connect timeout from this machine (not the app); the retry passed. The browser suite sometimes outlasts a 4-minute tool call: run it in the background and poll.
 
 **Deploy note:** in that deploy, the script's final address-only redeploy of the control Worker failed with a bare Cloudflare API error. The first pass had already deployed the new code, and both live checks passed. If it recurs, rerun `deploy.ps1`.
 
