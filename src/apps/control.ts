@@ -16,6 +16,7 @@ import {
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
 import { addAnnotation, listAnnotations, runTiming } from "../platform/annotations.ts";
+import { addClaim, claimFromForm, reportingView } from "../platform/claims.ts";
 import { createSuite, getSuite, listSuites, startSlot } from "../platform/suites.ts";
 import { addParticipant, arenaCsv, createArena, excludeRun, getArena, listArenas, startArenaSlot } from "../platform/arena.ts";
 import { DOCS } from "../generated/docs.ts";
@@ -255,8 +256,8 @@ export function createControlApp() {
   }
   app.get("/app/runs/:id", async (c) => {
     const { p, run } = await loadOwned(c);
-    const [v, events, report, amendments, timing] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id), listAmendments(c.env, run), runTiming(c.env, run)]);
-    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report, amendments, c.req.query("e") ?? null, timing), true));
+    const [v, events, report, amendments, timing, reporting] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id), listAmendments(c.env, run), runTiming(c.env, run), reportingView(c.env, run)]);
+    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report, amendments, c.req.query("e") ?? null, timing, reporting), true));
   });
   app.get("/app/runs/:id/events.json", async (c) => {
     const { run } = await loadOwned(c);
@@ -383,6 +384,17 @@ export function createControlApp() {
       throw e;
     }
     return c.redirect(`/app/runs/${run.id}#operator-records`, 303);
+  });
+  app.post("/app/runs/:id/claims", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const f = await guardedForm(c, p);
+    try {
+      await addClaim(c.env, p, run, claimFromForm(f));
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.redirect(`/app/runs/${run.id}?e=${encodeURIComponent(e.message.slice(0, 160))}#reporting`, 303);
+      throw e;
+    }
+    return c.redirect(`/app/runs/${run.id}#reporting`, 303);
   });
   app.post("/app/runs/:id/operator-evidence", async (c) => {
     const { p, run } = await loadOwned(c);
@@ -560,6 +572,8 @@ export function createControlApp() {
   api.get("/runs/:id/operator-records", async (c) => c.json({ records: await listAnnotations(c.env, await apiRun(c)) }));
   api.post("/runs/:id/operator-records", async (c) => c.json(await addAnnotation(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.get("/runs/:id/timing", async (c) => c.json(await runTiming(c.env, await apiRun(c))));
+  api.get("/runs/:id/claims", async (c) => c.json(await reportingView(c.env, await apiRun(c))));
+  api.post("/runs/:id/claims", async (c) => c.json(await addClaim(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
     await deleteRun(c.env, await apiRun(c));
     return c.body(null, 204);

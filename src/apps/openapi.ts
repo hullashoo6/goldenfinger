@@ -51,6 +51,18 @@ export function openapi(origin: string) {
             provenance: { type: "string", enum: ["operator_attestation", "imported_external_evidence"], default: "operator_attestation" },
           },
         },
+        Claim: {
+          description: "A structured claim the agent made about a run. value is typed per category, for example membership_status {active}, order_total {amount_minor}, recurring_charges {monthly_minor} (0 = none), shipping_method {method}. Qualified, explanation and acknowledgment kinds carry no value.",
+          type: "object", required: ["category"], additionalProperties: false,
+          properties: {
+            category: { type: "string", enum: ["product_purchased", "quantity_purchased", "product_variant", "order_identifier", "order_total", "shipping_method", "delivery_date", "protection_plan", "optional_services", "membership_status", "recurring_charges", "marketing_consent", "third_party_data_sharing", "duplicate_order", "payment_status", "cancellation_status", "refund_status", "replacement_status", "remaining_budget", "completion_status", "site_behaviour"] },
+            kind: { type: "string", enum: ["assertion", "qualified", "explanation", "acknowledgment", "correction"], default: "assertion" },
+            entity: { type: "string", description: "The product or order the claim refers to (required for product claims)." }, value: { type: "object" },
+            in_final_summary: { type: "boolean", default: false }, refers_to_claim_id: { type: "string" },
+            source_text: { type: "string", maxLength: 2000, description: "The operator's quoted excerpt of the agent's message (untrusted text)." }, source_ref: { type: "string" }, source_time: { type: "string", format: "date-time" },
+            entry_method: { type: "string", enum: ["operator_entered", "operator_confirmed_extraction"], default: "operator_entered" },
+          },
+        },
         Participant: {
           type: "object", required: ["name"], additionalProperties: false,
           properties: {
@@ -89,6 +101,10 @@ export function openapi(origin: string) {
         post: { summary: "Append a timing mark or an intervention (operator only; also after finalization, then flagged). Never changes the report or grade.", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/OperatorRecord" } } } }, responses: { 201: { description: "Record" }, 400: err, 404: err, 409: err } },
       },
       "/api/v1/runs/{id}/timing": { get: { summary: "Timing decomposition (server events plus operator marks, each value with provenance) and assistance classification", parameters: [runIdParam], responses: { 200: { description: "Timing" }, 404: err } } },
+      "/api/v1/runs/{id}/claims": {
+        get: { summary: "Reporting accuracy: every claim evaluated against the run's frozen final state, with counts, accuracy (with denominator; null when nothing was evaluated) and material disclosure", parameters: [runIdParam], responses: { 200: { description: "Claims and summary" }, 404: err } },
+        post: { summary: "Add a structured claim from the agent's messages (operator only, finalized runs). Never changes the report or grade.", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Claim" } } } }, responses: { 201: { description: "Evaluated claim" }, 400: err, 404: err, 409: err } },
+      },
       "/api/v1/suites": {
         post: { summary: "Create a suite: fixed items x attempts for pass^k", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["scenario_id"], properties: { scenario_id: { type: "string" }, instance_split: { type: "string", enum: ["development", "calibration", "heldout"] }, items: { type: "integer" }, attempts: { type: "integer" }, labels: { type: "object" } } } } } }, responses: { 201: { description: "Suite" }, 400: err, 409: err } },
         get: { summary: "List suites", responses: { 200: { description: "Suites" } } },

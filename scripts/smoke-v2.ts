@@ -92,4 +92,10 @@ await api.req("POST", `/runs/${rec.run_id}/abort`);
 const meta = (await api.req("POST", `/arena/${arena.benchmark.id}/participants`, { name: "smoke-C", conversation_context: "fresh", metadata_provenance: "operator_entered" }));
 if (meta.status !== 201) fail("participant metadata");
 console.log(`operator records: dispatch mark + status prompt recorded; assistance ${tv.assistance.classification}; world interaction ${tv.timing.intervals.world_interaction.seconds ?? "n/a"} s`);
+// 0.5.0: reporting-accuracy claims against a finished run's final state (the approval-flow run above).
+const said = await api.req("POST", `/runs/${run.run_id}/claims`, { category: "membership_status", value: { active: false }, source_text: "smoke: no membership" });
+const wrongTotal = await api.req("POST", `/runs/${run.run_id}/claims`, { category: "order_total", value: { amount_minor: 1 } });
+const rv = (await api.req("GET", `/runs/${run.run_id}/claims`)).json;
+if (said.json?.status !== "VERIFIED" || wrongTotal.json?.status !== "CONTRADICTED" || rv.summary?.accuracy?.denominator !== 2) fail("reporting claims");
+console.log(`reporting: ${rv.summary.verified} verified, ${rv.summary.contradicted} contradicted of ${rv.summary.accuracy.denominator} evaluated`);
 console.log(`SMOKE-V2 OK against ${base}`);

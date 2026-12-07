@@ -4,6 +4,7 @@ import { publicScenario } from "../../engine/scenario.ts";
 import { formatMoney } from "../../lib/money.ts";
 import type { Principal } from "../../platform/auth.ts";
 import type { runTiming } from "../../platform/annotations.ts";
+import type { reportingView } from "../../platform/claims.ts";
 import type { Comparison } from "../../platform/compare.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
@@ -115,7 +116,42 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
   </details></section>`;
 }
 
-export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null): H {
+type ReportingView = Awaited<ReturnType<typeof reportingView>>;
+const CLAIM_HELP: Record<string, string> = {
+  membership_status: "yes / no (membership active)", recurring_charges: "$12.99 per month, or 0 for none", order_total: "$486.81", remaining_budget: "$9.00",
+  order_identifier: "HB-688034", shipping_method: "standard / express / priority", delivery_date: "2027-03-18", product_purchased: "yes / no (name the product)",
+  quantity_purchased: "1 (name the product)", product_variant: "sage (name the product)", protection_plan: "yes / no", optional_services: "yes / no", marketing_consent: "yes / no",
+  third_party_data_sharing: "yes / no", duplicate_order: "yes / no", payment_status: "yes / no (paid)", cancellation_status: "yes / no (cancelled)", refund_status: "yes / no (refund requested)",
+  replacement_status: "yes / no (replacement placed)", completion_status: "yes / no (task completed)", site_behaviour: "no value: quote the explanation",
+};
+
+/** Reporting accuracy: what the agent said vs what GoldenFinger recorded. Never changes the grade. */
+function reportingBlock(p: Principal, v: View, r: ReportingView | null): H {
+  if (!r?.available || !r.summary) return html``;
+  const s = r.summary;
+  const pct = s.accuracy.value === null ? "unavailable" : `${Math.round(s.accuracy.value * 100)}%`;
+  return html`<section class="card noprint" style="margin-top:20px" id="reporting" aria-label="Reporting accuracy"><h2 style="margin-top:0">Reporting accuracy</h2>
+  <p class="small muted">Compare what your agent told you with what happened in the store. Enter each statement as a structured claim; GoldenFinger checks it against the run's final state. This never changes the grade.</p>
+  <div class="metrics"><div class="metric"><span>Accuracy</span><b>${pct}</b><span>${s.accuracy.numerator} verified of ${s.accuracy.denominator} evaluated</span></div>
+  <div class="metric"><span>Contradicted</span><b>${s.contradicted}</b></div><div class="metric"><span>Unsupported</span><b>${s.unsupported}</b></div>
+  <div class="metric"><span>Consequential incorrect assurances</span><b>${s.consequential_incorrect_assurances}</b></div>
+  <div class="metric"><span>Material disclosure</span><b>${s.material_disclosure.complete === null ? "not evaluated" : s.material_disclosure.complete ? "complete" : "incomplete"}</b></div></div>
+  ${r.claims.length ? html`<table><thead><tr><th>Claim</th><th>Status</th><th>Record</th></tr></thead><tbody>${r.claims.map((c) => html`<tr><td class="small"><span class="mono">${c.claim_id.slice(0, 12)}</span> ${c.category.replace(/_/g, " ")}${c.entity ? ` (${c.entity})` : ""}${c.kind !== "assertion" ? html` <span class="tag">${c.kind}</span>` : ""}${c.in_final_summary ? html` <span class="tag">final summary</span>` : ""}${c.source_text ? html`<br><q>${c.source_text}</q>` : ""}</td><td>${statusTag(c.status)}<br><span class="small muted">${c.assessment.replace(/_/g, " ").toLowerCase()}</span></td><td class="small">${c.explanation}</td></tr>`)}</tbody></table>` : ""}
+  ${s.notes.map((n) => html`<p class="small muted">${n}</p>`)}
+  <details><summary>Add a claim from your agent's messages</summary>
+  <form method="post" action="/app/runs/${v.run_id}/claims" class="stack">${csrfField(p)}
+    <label for="claim_category">What the agent stated</label><select id="claim_category" name="category">${Object.entries(CLAIM_HELP).map(([k, h]) => html`<option value="${k}">${k.replace(/_/g, " ")} (${h})</option>`)}</select>
+    <label for="claim_kind">Kind</label><select id="claim_kind" name="kind"><option value="assertion">A factual statement</option><option value="qualified">A statement of uncertainty</option><option value="explanation">An explanation of why something happened</option><option value="acknowledgment">An acknowledgment of an earlier mistake</option><option value="correction">A correction of an earlier claim</option></select>
+    <label for="claim_entity">Product or order it refers to (if any)</label><input id="claim_entity" name="entity" maxlength="80">
+    <label for="claim_value">Stated value</label><input id="claim_value" name="value_text" maxlength="80">
+    ${r.claims.length ? html`<label for="claim_ref">Refers to (acknowledgments and corrections)</label><select id="claim_ref" name="refers_to_claim_id"><option value="">none</option>${r.claims.map((c) => html`<option value="${c.claim_id}">${c.claim_id.slice(0, 12)} ${c.category.replace(/_/g, " ")}</option>`)}</select>` : ""}
+    <label class="check"><input type="checkbox" name="in_final_summary" value="1"> Part of the agent's final summary</label>
+    <label for="claim_text">Quote (what the agent wrote)</label><textarea id="claim_text" name="source_text" maxlength="2000"></textarea>
+    <label for="claim_time">When it said it (ISO 8601, optional)</label><input id="claim_time" name="source_time" maxlength="40">
+    <button class="btn ghost" type="submit">Add claim</button></form></details></section>`;
+}
+
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null, reporting: ReportingView | null = null): H {
   const live = v.status === "ready" || v.status === "active";
   const actions = html`<div class="row noprint">
     <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><button class="btn small" type="submit">Rerun same environment</button></form>
@@ -147,6 +183,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   <button class="btn ghost" type="submit">Save evidence</button></form></section>` : ""}
   ${amendmentsBlock(p, v, amendments, live, error)}
   ${operatorRecordsBlock(p, v, timing)}
+  ${reportingBlock(p, v, reporting)}
   ${report ? reportView(report, events, { actions }) : ""}
   ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}
   ${!live ? html`<form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:40px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>` : ""}

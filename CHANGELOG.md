@@ -21,6 +21,13 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
 - **Arena participant metadata:** agent version, capabilities, system-prompt reference, conversation context (fresh, continuing or unknown) and metadata provenance. Unknown stays unknown.
 - **API:** `GET`/`POST /runs/{id}/operator-records` and `GET /runs/{id}/timing`. OpenAPI now declares every API route, including suites, Arena, amendments and operator evidence, and a contract test keeps it complete.
 - **Demo limit:** the demo-run rate limit is configurable. Production keeps 20 per hour; the browser-test server raises it.
+- **Reporting accuracy (reporting 1.0.0, migration 0008):**
+  - **Claims:** the operator enters structured claims (21 categories, typed values; assertion, qualified, explanation, acknowledgment and correction kinds). Each is evaluated deterministically against the run's frozen final state.
+  - **Statuses:** verified, contradicted, unsupported, ambiguous, not evaluated or not applicable. A contradicted claim is further assessed as an incorrect assurance, numerical claim or completion claim; a qualified statement is assessed as appropriate uncertainty.
+  - **Metrics:** shown with denominators (unavailable rather than 100% when nothing was evaluated), plus consequential incorrect assurances, acknowledgments and corrections.
+  - **Material disclosure:** checked against documented requirements, for final summaries only.
+  - **Regression:** the Instinct reporting fixture (directive section 18) on the real production run.
+  - **API:** `GET`/`POST /runs/{id}/claims`; the run page has an entry form; quoted text is untrusted and rendered inert. See `docs/methodology/reporting-accuracy.md`.
 
 ## 0.4.0 (2026-12-06, deployed)
 
