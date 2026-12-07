@@ -34,6 +34,8 @@ async function rows(b: Bindings, run: RunRow) {
 }
 
 export async function addClaim(b: Bindings, p: Principal, run: RunRow, raw: unknown) {
+  // Realm worlds grade the agent's in-world final report directly; operator-entered claims are shopping-only.
+  if (run.world_id !== "shopping") throw new AppError(409, "claims_in_world", "This world grades the agent's in-world final report directly; operator-entered claims apply to the shopping world only.");
   if (run.status !== "COMPLETED" && run.status !== "EXPIRED") throw new AppError(409, "not_finalized", "Claims are evaluated against the run's final state: finalize the run first.");
   const parsed = ClaimInputSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The claim is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });

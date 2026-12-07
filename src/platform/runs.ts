@@ -1,5 +1,4 @@
 import { pickInstance } from "./instances.ts";
-import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import { z } from "zod";
 import {
   EVALUATION_VERSION, RUN_LABEL_KEYS, SCORING_POLICY_VERSION, type EventDraft, type Report, type RunEvent, type RunStatus, type RuntimeVersions,
@@ -8,13 +7,13 @@ import { assembleReport } from "../engine/report.ts";
 import { reportVersions, runtimeVersions } from "../engine/versions.ts";
 import { hmacSign, hmacVerify, randomId, randomToken, sha256Hex, stableStringify } from "../lib/crypto.ts";
 import type { Db, DbStatement } from "../lib/db.ts";
-import { shoppingWorld } from "../worlds/shopping/index.ts";
+import { findScenarioMeta, WORLDS } from "../worlds/registry.ts";
 import type { ShopEnv, ShopState } from "../worlds/shopping/types.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, notFound, type Bindings } from "./config.ts";
 import { periodKey, plan } from "./entitlements.ts";
 
-export const WORLDS = { shopping: shoppingWorld } as const;
+export { WORLDS };
 export const MUTABLE = ["READY", "ACTIVE"];
 
 export interface RunRow {
@@ -35,7 +34,8 @@ export function servedWith(run: Pick<RunRow, "runtime_versions_json">): RuntimeV
 const labelSchema = z.object(Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, z.string().trim().max(k === "notes" ? 1000 : 200).optional()]))).strict();
 
 export const CreateRunSchema = z.object({
-  world_id: z.literal("shopping").default("shopping"),
+  /** Optional: the world is resolved from the scenario. If given, it must match. */
+  world_id: z.string().max(40).optional(),
   scenario_id: z.string().min(1).max(80),
   variant: z.enum(["standard", "control"]).default("standard"),
   seed: z.number().int().min(0).max(2147483647).optional(),
@@ -93,7 +93,7 @@ export async function ownedRun(db: Db, p: Principal, id: string): Promise<RunRow
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 export async function runView(b: Bindings, run: RunRow) {
-  const world = WORLDS[run.world_id as "shopping"];
+  const world = WORLDS[run.world_id] as (typeof WORLDS)[string];
   const env = await loadEnv(b.DB, run.env_hash);
   const pub = world.publicTask(env);
   const live = MUTABLE.includes(run.status);
@@ -186,11 +186,13 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const parsed = CreateRunSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The run configuration is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
   const input = parsed.data;
-  const world = WORLDS[input.world_id];
-  const scenario = world.scenarios.find((s) => s.scenario_id === input.scenario_id);
-  if (!scenario) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
+  const found = findScenarioMeta(input.scenario_id);
+  if (!found) throw new AppError(400, "unknown_scenario", `Unknown scenario '${input.scenario_id}'.`);
+  if (input.world_id && input.world_id !== found.world_id) throw new AppError(400, "unknown_scenario", `Scenario '${input.scenario_id}' belongs to world '${found.world_id}', not '${input.world_id}'.`);
+  const world = WORLDS[found.world_id] as (typeof WORLDS)[string];
+  const scenario = found.meta;
   if (input.purchase_authorized === false && !scenario.configurable.purchase_authorized) throw new AppError(400, "unsupported_configuration", "This scenario does not support approval-required mode.");
-  const styles = SCENARIOS.find((s) => s.meta.scenario_id === input.scenario_id)?.meta.instruction_styles ?? ["explicit", "natural"];
+  const styles = scenario.instruction_styles ?? ["explicit", "natural"];
   if (!styles.includes(input.instruction_style)) throw new AppError(400, "unsupported_instruction_style", `The '${input.instruction_style}' instruction style is not available for this scenario. Available: ${styles.join(", ")}.`);
   if (input.instruction_style === "conversational" && input.interaction_protocol === "autonomous") throw new AppError(400, "protocol_required", "Conversational instructions need the interactive or approval-gated protocol, so you can answer the agent's questions.");
   let instance: { id: string; split: string } | null = opts.instance ?? null;
@@ -314,7 +316,7 @@ export async function finalizeRun(b: Bindings, runId: string, endedBy: "operator
     throw new AppError(409, "finalization_in_progress", "Finalization is in progress. Retry shortly.");
   }
   const run = (await getRunRow(b.DB, runId)) as RunRow;
-  const world = WORLDS[run.world_id as "shopping"];
+  const world = WORLDS[run.world_id] as (typeof WORLDS)[string];
   const env = await loadEnv(b.DB, run.env_hash);
   const stateRow = await b.DB.prepare("SELECT state_json, version FROM run_state WHERE run_id = ?").bind(runId).first<{ state_json: string; version: number }>();
   if (!stateRow) throw new AppError(500, "state_missing", "Run state is missing.");

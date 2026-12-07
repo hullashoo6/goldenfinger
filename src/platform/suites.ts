@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Report } from "../domain/types.ts";
 import { passK, wilson } from "../engine/reliability.ts";
 import { randomId } from "../lib/crypto.ts";
-import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
+import { findScenarioMeta } from "../worlds/registry.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { datasetLabels } from "./experiments.ts";
@@ -39,7 +39,7 @@ export async function createSuite(b: Bindings, p: Principal, raw: unknown) {
   const parsed = CreateSuiteSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The suite is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
   const s = parsed.data;
-  if (!SCENARIOS.some((x) => x.meta.scenario_id === s.scenario_id)) throw new AppError(400, "unknown_scenario", "Unknown scenario.");
+  if (!findScenarioMeta(s.scenario_id)) throw new AppError(400, "unknown_scenario", "Unknown scenario.");
   let keys: string[];
   if (s.instance_split) {
     const ids = [...(await listInstances(b, s.scenario_id, s.instance_split))];

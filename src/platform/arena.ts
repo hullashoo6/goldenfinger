@@ -5,7 +5,7 @@ import { CHANGE_KEYS, compareRegression, type Changes, type PairRun } from "../e
 import { passK, wilson } from "../engine/reliability.ts";
 import { attestedVersions } from "../engine/versions.ts";
 import { randomId } from "../lib/crypto.ts";
-import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
+import { findScenarioMeta } from "../worlds/registry.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
@@ -64,7 +64,7 @@ export async function createArena(b: Bindings, p: Principal, raw: unknown) {
   const parsed = CreateArenaSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The benchmark is invalid.", issues(parsed.error));
   const a = parsed.data;
-  if (!SCENARIOS.some((s) => s.meta.scenario_id === a.scenario_id)) throw new AppError(400, "unknown_scenario", "Unknown scenario.");
+  if (!findScenarioMeta(a.scenario_id)) throw new AppError(400, "unknown_scenario", "Unknown scenario.");
   let items: string[];
   if (a.instance_split) {
     const ids = [...(await listInstances(b, a.scenario_id, a.instance_split))];
@@ -189,7 +189,7 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
  * A clearance is valid for an agent's GoldenFinger level only on held-out instances.
  */
 function tierClearance(a: ArenaRow, participantIds: string[], runs: ArenaRun[]) {
-  const tier = SCENARIOS.find((s) => s.meta.scenario_id === a.scenario_id)?.meta.difficulty_tier?.target ?? null;
+  const tier = findScenarioMeta(a.scenario_id)?.meta.difficulty_tier?.target ?? null;
   if (!tier) return null;
   return {
     difficulty_policy_version: DIFFICULTY_POLICY_VERSION, tier, valid_for_level: a.instance_split === "heldout",

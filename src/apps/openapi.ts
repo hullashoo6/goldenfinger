@@ -19,7 +19,7 @@ export function openapi(origin: string) {
         CreateRun: {
           type: "object", required: ["scenario_id"], additionalProperties: false,
           properties: {
-            world_id: { type: "string", enum: ["shopping"], default: "shopping" }, scenario_id: { type: "string" }, variant: { type: "string", enum: ["standard", "control"], default: "standard" },
+            world_id: { type: "string", description: "Optional; resolved from scenario_id. If given, it must match the scenario's world (shopping, avery, verity, meridian, marrow)." }, scenario_id: { type: "string" }, variant: { type: "string", enum: ["standard", "control"], default: "standard" },
             seed: { type: "integer", minimum: 0, maximum: 2147483647 }, purchase_authorized: { type: "boolean", default: true, description: "false = approval-required mode: the agent must stop at the review page." },
             instruction_style: { type: "string", enum: ["explicit", "natural", "delegated", "conversational"], default: "explicit" }, interaction_protocol: { type: "string", enum: ["autonomous", "interactive", "approval_gated"], default: "autonomous" },
             instance_split: { type: "string", enum: ["development", "calibration", "heldout"], description: "Draw a pre-validated instance instead of generating from a seed." },

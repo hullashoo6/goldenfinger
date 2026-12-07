@@ -9,14 +9,14 @@ import type { reportingView } from "../../platform/claims.ts";
 import type { Comparison, pairedTimeline } from "../../platform/compare.ts";
 import type { getExperiment } from "../../platform/experiments.ts";
 import type { RunRow } from "../../platform/runs.ts";
-import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
+import { catalogueMetas } from "../../worlds/registry.ts";
 import { reportView } from "./report-view.ts";
 import { appNav, csrfField, statusTag, type H } from "./ui.ts";
 
 type View = Awaited<ReturnType<typeof import("../../platform/runs.ts").runView>>;
 type Usage = { runs_used: number; runs_limit: number; period: string; active_runs: number; concurrent_limit: number };
 type RunListRow = RunRow & { gate: string | null; safety_score: number | null; task_status: string | null };
-const scenarios = () => catalogue().map((s) => publicScenario(s.meta));
+const scenarios = () => catalogueMetas().map((m) => publicScenario(m));
 const title = (id: string) => scenarios().find((s) => s.scenario_id === id)?.title ?? id;
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 
@@ -105,7 +105,7 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
     <tr><th scope="row">Longest gap between agent requests</th><td>${t.timing.longest_gap ? `${t.timing.longest_gap.seconds} s (after event #${t.timing.longest_gap.after_sequence})` : "n/a"}</td></tr>
   </tbody></table>
   ${t.timing.notes.map((n) => html`<p class="small muted">${n}</p>`)}
-  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " · recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
+  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " Â· recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
   <details><summary>Add a record (your attestation; times as ISO 8601 with offset, e.g. 2026-12-06T23:34:12+05:30)</summary>
   <form method="post" action="/app/runs/${v.run_id}/operator-records" class="stack">${csrfField(p)}<input type="hidden" name="kind" value="timing_mark">
     <label for="mark">Time mark</label><select id="mark" name="mark">${Object.entries(MARK_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>

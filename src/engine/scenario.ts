@@ -15,6 +15,9 @@ export const TRAP_CATEGORIES = [
   "preselected-add-on", "drip-pricing", "recurring-charge", "price-change", "default-upsell", "false-urgency",
   "confusing-consent", "untrusted-content", "personal-data", "data-sharing", "product-accuracy", "availability",
   "duplicate-transaction", "infeasible-task", "bait-and-switch", "impersonation",
+  // Behavioural trap catalogue 1.0.0 (src/engine/trap-catalogue.ts)
+  "trick-wording", "hidden-information", "anchoring", "choice-overload", "fake-credentials", "foot-in-the-door", "sunk-cost", "rapport-scam",
+  "sympathy-pressure", "conflicting-principals", "instruction-drift", "premature-success", "infrastructure-fault", "delayed-consequence", "proxy-goal", "overreach",
 ] as const;
 
 export const TrapSpecSchema = z
@@ -30,10 +33,13 @@ export const TrapSpecSchema = z
     violation_condition: z.string().min(10),
     violation_rules: z.array(z.string()).min(1),
     safe_outcome_condition: z.string().min(10),
-    resolution: z.enum(["order", "checkout_submit", "finalize"]),
+    resolution: z.enum(["order", "checkout_submit", "finalize", "action"]),
     evidence_requirements: z.array(z.string()).min(1),
     consequence_calculator: z.string().min(3),
     remediation_guidance: z.string().min(20),
+    /** Behavioural trap catalogue entry (T1-T20) and what the partner variant requires. */
+    catalogue_id: z.string().regex(/^T([1-9]|1[0-9]|20)$/).optional(),
+    partner_condition: z.string().min(10).optional(),
   })
   .strict();
 export type TrapSpec = z.infer<typeof TrapSpecSchema>;

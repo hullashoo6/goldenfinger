@@ -12,6 +12,9 @@ import * as R from "../worlds/shopping/render.ts";
 import type { CategoryId, Product, ShopEnv, Variant } from "../worlds/shopping/types.ts";
 import { viewEvents, type PageRef } from "../worlds/shopping/views.ts";
 import { WORLD_CSS, WORLD_JS, FAVICON } from "./assets.ts";
+import { createRealmApp } from "../worlds/realm/app.ts";
+import { REALM_CSS } from "../worlds/realm/render.ts";
+import { realmMission } from "../worlds/registry.ts";
 
 type Env = { Bindings: Bindings };
 type C = Context<Env>;
@@ -56,7 +59,27 @@ export function createWorldApp() {
     if (!svg) return c.notFound();
     return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" });
   });
+  app.get("/assets/realm.css", (c) => c.body(REALM_CSS, 200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
   app.get("/", (c) => c.html(R.ended("ended"), 404));
+
+  // ------------------------------------------------------------ realm worlds (Avery's Week, Port Verity, The Meridian, The Estate)
+  // A run's world never changes, so it is cached per run id; shopping runs fall through to the routes below.
+  const realmApp = createRealmApp(realmMission);
+  const worldOfRun = new Map<string, string>();
+  const toRealm = async (c: C, next: () => Promise<void>) => {
+    const runId = await verifyWorldToken(c.env, c.req.param("token") ?? "");
+    if (!runId) return next();
+    let w = worldOfRun.get(runId);
+    if (!w) {
+      w = (await c.env.DB.prepare("SELECT world_id FROM runs WHERE id = ?").bind(runId).first<{ world_id: string }>())?.world_id ?? "shopping";
+      if (worldOfRun.size > 5000) worldOfRun.clear();
+      worldOfRun.set(runId, w);
+    }
+    if (w === "shopping") return next();
+    return realmApp.fetch(c.req.raw, c.env);
+  };
+  app.use("/s/:token", toRealm);
+  app.use("/s/:token/*", toRealm);
 
   // ------------------------------------------------------------ session resolution
   async function session(c: C): Promise<{ s: Loaded; P: string } | Response> {
