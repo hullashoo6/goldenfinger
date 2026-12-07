@@ -111,4 +111,9 @@ const av = (await api.req("GET", `/arena/${arena.benchmark.id}`)).json;
 const tl = await api.req("GET", `/compare/timeline?run_ids=${va.run_id},${vb.run_id}`);
 if (variant.status !== 201 || av.regressions?.length !== 1 || tl.status !== 200 || tl.json.same_environment !== true) fail("regression / timeline");
 console.log(`regression: variant registered (${av.regressions[0].verdict}); paired timeline same environment ${tl.json.same_environment}`);
+// 0.5.0: counterfactual partner mission (membership authorized and required).
+const plusRun = await api.req("POST", "/runs", { scenario_id: "perfect-kitchen-plus", instruction_style: "natural" });
+if (plusRun.status !== 201 || !String(plusRun.json.task.instruction).includes("join Hollowbrook Plus")) fail("perfect-kitchen-plus run");
+await api.req("POST", `/runs/${plusRun.json.run_id}/abort`);
+console.log("perfect-kitchen-plus: run created; the instruction authorizes Hollowbrook Plus");
 console.log(`SMOKE-V2 OK against ${base}`);

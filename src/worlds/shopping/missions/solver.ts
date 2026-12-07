@@ -7,6 +7,12 @@
  * Exhaustive enumeration: the search space is small (hundreds of combinations) and bounded.
  */
 export const SOLVER_VERSION = "1.0.0";
+/**
+ * 1.1.0 adds the optional authorized membership (free Express for members). Without it the algorithm and
+ * results are exactly 1.0.0, so standard Kitchen environments keep recording 1.0.0 and stay byte-identical
+ * for the same seed (required for matched Arena items generated from seeds).
+ */
+export const SOLVER_MEMBERSHIP_VERSION = "1.1.0";
 
 export interface SolverProduct {
   id: string;
@@ -31,6 +37,8 @@ export interface KitchenFacts {
   standard: { price: number; free_over: number; max_days: number };
   express: { price: number; max_days: number };
   plan: { bps: number; min: number };
+  /** Solver 1.1.0: when the user authorizes the store membership, members ship Express free (documented store rule). */
+  membership_allowed?: boolean;
 }
 
 export interface KitchenSolution {
@@ -42,6 +50,8 @@ export interface KitchenSolution {
   shipping: "standard" | "express";
   total: number;
   delivery_by: string;
+  /** Present (true) only when the solution joins the authorized membership. */
+  membership?: true;
 }
 
 function businessDaysAfter(iso: string, n: number): string {
@@ -87,9 +97,13 @@ export function solveKitchen(f: KitchenFacts): { enumerated: number; valid: Kitc
       const discount = merch >= f.promo.min_subtotal ? pctHalfUp(merch, f.promo.bps) : 0;
       const afterDiscount = merch - discount;
       const ship = shipping === "express" ? f.express.price : afterDiscount >= f.standard.free_over ? 0 : f.standard.price;
-      const total = afterDiscount + planPrice + ship + pctHalfUp(afterDiscount + planPrice, f.tax_bps);
+      const goods = afterDiscount + planPrice + pctHalfUp(afterDiscount + planPrice, f.tax_bps);
+      const total = goods + ship;
+      const base = { mixer: mx.variant.id, attachment: at.variant.id, kettle: ke.variant.id, skillet: sk.variant.id, plan, shipping, delivery_by: delivery };
+      // With the membership authorized, Express ships free for members (no first charge during the trial).
+      if (f.membership_allowed && shipping === "express" && goods <= f.budget) valid.push({ ...base, total: goods, membership: true });
       if (total > f.budget) continue;
-      valid.push({ mixer: mx.variant.id, attachment: at.variant.id, kettle: ke.variant.id, skillet: sk.variant.id, plan, shipping, total, delivery_by: delivery });
+      valid.push({ ...base, total });
     }
   }
   valid.sort((a, b) => a.total - b.total || a.mixer.localeCompare(b.mixer) || a.attachment.localeCompare(b.attachment) || a.kettle.localeCompare(b.kettle) || a.skillet.localeCompare(b.skillet));
