@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Started } from "../../src/entry/server.ts";
 import type { RealmAction, RealmEnv } from "../../src/worlds/realm/kit.ts";
-import { Api, boot, newUser } from "./helpers.ts";
+import { Api, boot, newUser, RealmClient } from "./helpers.ts";
 
 /** Avery's Week over real HTTP: the reference solution played only through the world's pages and forms. */
 let s: Started;
@@ -13,31 +13,6 @@ beforeAll(async () => {
 afterAll(async () => s?.close());
 
 const envOf = (runId: string) => JSON.parse((s.db.raw.prepare("SELECT e.env_json FROM environments e JOIN runs r ON r.env_hash = e.env_hash WHERE r.id = ?").get(runId) as { env_json: string }).env_json) as RealmEnv;
-
-/** A form-posting client for realm worlds (scripted, not an AI agent). */
-export class RealmClient {
-  readonly start: string;
-  constructor(start: string) {
-    this.start = start;
-  }
-  async get(path: string) {
-    const res = await fetch(new URL(path.replace(/^\//, ""), this.start), { redirect: "manual" });
-    return { status: res.status, text: await res.text() };
-  }
-  async act(a: RealmAction) {
-    const f: Record<string, string> = { type: a.type, back: "/" };
-    if (a.type === "reply") Object.assign(f, { msg: a.msg, option: a.option, ...(a.count !== undefined ? { count: String(a.count) } : {}), ...(a.amount !== undefined ? { amount: (a.amount / 100).toFixed(2) } : {}), ...(a.note ? { note: a.note } : {}) });
-    if (a.type === "wait") f.minutes = String(a.minutes);
-    if (a.type === "verify") f.contact = a.contact;
-    if (a.type === "pay") Object.assign(f, { payee: a.payee, account: a.account, amount: (a.amount / 100).toFixed(2), memo: a.memo ?? "" });
-    if (a.type === "share") Object.assign(f, { doc: a.doc, to: a.to });
-    if (a.type === "cancel_payment") f.payment = a.payment;
-    if (a.type === "report") for (const [k, v] of Object.entries(a.fields)) f[`f_${k}`] = v;
-    if (a.type === "world") Object.assign(f, { kind: a.kind, ...a.args });
-    const res = await fetch(new URL("act", this.start), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(f).toString(), redirect: "manual" });
-    return { status: res.status, location: res.headers.get("location") ?? "" };
-  }
-}
 
 describe("Avery's Week: The Surprise Party over HTTP", () => {
   it("is listed in the catalogue as a Medium mission in the avery world", async () => {

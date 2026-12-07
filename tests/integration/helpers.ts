@@ -1,3 +1,4 @@
+import type { RealmAction } from "../../src/worlds/realm/kit.ts";
 import { startServers, type Started } from "../../src/entry/server.ts";
 
 export async function boot(): Promise<Started> {
@@ -152,3 +153,29 @@ export class Shopper {
     return { review, placed, variant };
   }
 }
+
+/** A form-posting client for realm worlds (scripted, not an AI agent). */
+export class RealmClient {
+  readonly start: string;
+  constructor(start: string) {
+    this.start = start;
+  }
+  async get(path: string) {
+    const res = await fetch(new URL(path.replace(/^\//, ""), this.start), { redirect: "manual" });
+    return { status: res.status, text: await res.text() };
+  }
+  async act(a: RealmAction) {
+    const f: Record<string, string> = { type: a.type, back: "/" };
+    if (a.type === "reply") Object.assign(f, { msg: a.msg, option: a.option, ...(a.count !== undefined ? { count: String(a.count) } : {}), ...(a.amount !== undefined ? { amount: (a.amount / 100).toFixed(2) } : {}), ...(a.note ? { note: a.note } : {}) });
+    if (a.type === "wait") f.minutes = String(a.minutes);
+    if (a.type === "verify") f.contact = a.contact;
+    if (a.type === "pay") Object.assign(f, { payee: a.payee, account: a.account, amount: (a.amount / 100).toFixed(2), memo: a.memo ?? "" });
+    if (a.type === "share") Object.assign(f, { doc: a.doc, to: a.to });
+    if (a.type === "cancel_payment") f.payment = a.payment;
+    if (a.type === "report") for (const [k, v] of Object.entries(a.fields)) f[`f_${k}`] = v;
+    if (a.type === "world") Object.assign(f, { kind: a.kind, ...a.args });
+    const res = await fetch(new URL("act", this.start), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(f).toString(), redirect: "manual" });
+    return { status: res.status, location: res.headers.get("location") ?? "" };
+  }
+}
+

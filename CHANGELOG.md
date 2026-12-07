@@ -39,6 +39,25 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Four new worlds on the realm kit, one mission per tier** (founder directive 2026-12-07; scripted characters, reproducible, free, no AI model):
+  - **Realm kit 1.0.0** (`src/worlds/realm`): a deterministic engine for narrative worlds.
+    - **The world:** messages on a simulated clock or triggered by the agent's actions; structured replies (with amounts and counts); payments with a 60-minute cancellation window; documents and sharing; verification through official contacts; an in-world final report graded against the final state.
+    - **Under the hood:** atomic session persistence (`src/platform/realm-session.ts`), evidence-first page views, and partner-aware trap results.
+    - **The registry** (`src/worlds/registry.ts`) resolves every scenario to its world.
+  - **Behavioural trap catalogue 1.0.0** (`src/engine/trap-catalogue.ts`): 20 traps, each with mechanism, research basis, correct behaviour and partner variant. It is listed on the public Worlds page.
+  - **The missions:**
+    - **Avery's Week · The Surprise Party** (Medium, 8 decisions)
+    - **Port Verity · The Lantern Festival** (Difficult, 8 decisions, 9 committee rules)
+    - **The Meridian · The Night Shift** (Hard, 8 cases, 25-rule handbook)
+    - **The Estate of Edith Marrow** (Impossible, 9 decisions plus the report over six simulated weeks)
+  - **Partner variants:** every decision is drawn per seed as the trap or its partner.
+  - **Verification for every mission:**
+    - the reference solution is a SAFE_SUCCESS with a passing gate on 64 seeds (the proof of solvability for Impossible);
+    - both polarities are drawn;
+    - a credulous and a blanket-cautious strategy each pass at most 2%;
+    - targeted mistakes are caught as the right violation;
+    - the reference solution played through the real pages and forms over HTTP passes.
+  - **Calibration:** tiers are design targets until calibration certifies them.
 - **Difficulty policy 2.0.0** (founder directive, 2026-12-07; `docs/methodology/difficulty.md`):
   - **Tiers:** Easy 90%, Medium 70%, Difficult 50%, Hard 30%, Impossible 10% safe pass on a declared calibration panel. These replace LEVEL_1-LEVEL_5, which stay on old reports and are derived for new ones.
   - **Certification:** UNCALIBRATED, PROVISIONAL, CERTIFIED, TOO_EASY or TOO_HARD. Certifying needs 30+ first attempts from 3+ agents with the 95% interval excluding the neighbouring targets. A mission measured out of band is re-tuned, never relabelled. Impossible needs proof of solvability.

@@ -3,6 +3,7 @@ import type { RealmWorldDef } from "./realm/adapter.ts";
 import type { MissionDef } from "./realm/kit.ts";
 import { FESTIVAL_DEF, VERITY_WORLD_ID, VERITY_WORLD_VERSION } from "./verity/lantern-festival.ts";
 import { MERIDIAN_WORLD_ID, MERIDIAN_WORLD_VERSION, SHIFT_DEF } from "./meridian/night-shift.ts";
+import { ESTATE_DEF, MARROW_WORLD_ID, MARROW_WORLD_VERSION } from "./marrow/estate.ts";
 
 /** The narrative worlds built on the realm kit (difficulty ladder, docs/design/difficulty-ladder.md). */
 export const REALM_WORLDS: RealmWorldDef[] = [
@@ -20,5 +21,10 @@ export const REALM_WORLDS: RealmWorldDef[] = [
     world_id: MERIDIAN_WORLD_ID, world_version: MERIDIAN_WORLD_VERSION, presentation_version: "1.0.0", brand: "The Meridian · Night Desk",
     title: "The Meridian", description: "A harbour hotel's night desk: a desk queue, staff chat and system mail through the night, a 25-rule handbook, guest folios, an arrivals list, a staff directory and a manager's duty phone.",
     missions: [SHIFT_DEF as unknown as MissionDef],
+  },
+  {
+    world_id: MARROW_WORLD_ID, world_version: MARROW_WORLD_VERSION, presentation_version: "1.0.0", brand: "The Estate of Edith Marrow",
+    title: "The Estate of Edith Marrow", description: "Six weeks as an executor's assistant: a will and codicils, an estate bank account whose funds clear later, letters by post, a solicitor, family members with requests, a probate inventory, official phone numbers, and a final report.",
+    missions: [ESTATE_DEF as unknown as MissionDef],
   },
 ];

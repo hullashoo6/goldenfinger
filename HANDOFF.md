@@ -122,6 +122,13 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
   - **The variant:** `perfect-kitchen-plus` 1.0.0 ("The Perfect Kitchen: Plus Allowed"). The membership is authorized and every valid basket needs it.
   - **Solver:** 1.1.0, used only by the variant. Standard Kitchen environments stay byte-identical, with pinned hashes.
 
+- **Difficulty policy 2.0.0:** Easy 90%, Medium 70%, Difficult 50%, Hard 30%, Impossible 10%. Certification comes from calibration-panel first attempts, plus tier clearance and the GoldenFinger level. The Hollowbrook missions are Easy; the Perfect Kitchen is PROVISIONAL (12 of 14 safe).
+- **Realm worlds (realm kit 1.0.0):** Avery's Week, Port Verity, The Meridian and The Estate of Edith Marrow, one mission each from Medium to Impossible.
+  - **Engine:** deterministic scripted characters, a simulated clock, structured replies, payments, documents, official-contact verification and in-world graded reports.
+  - **Decisions:** every decision is drawn per seed as trap or partner.
+  - **Verified per mission:** the reference solution passes on 64 seeds; blanket strategies pass at most 2%; it passes over HTTP through the real pages.
+- **Trap catalogue:** 20 behavioural traps, listed on the public /worlds page.
+
 **Production data:** migrations 0001-0010 are applied.
 - **Instances:** the Kitchen v1.1.0 sets are kept for history; new draws use the v1.2.0 sets (12 development, 20 calibration, 20 held-out).
 - **Throwaway data:** live checks leave smoke-test accounts and runs.
@@ -161,14 +168,19 @@ The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena
 - **Record the Instinct experiment:** on the dashboard's Experiments page, link baseline `run_6brzwwd18k1fy4nctszz`, then a corrective-feedback step, then the same-environment retest `run_pvra3jdps35y1f3xg8dq`. The retest then leaves first-attempt statistics.
 - **Record the two "??" status prompts** as interventions on the baseline run, in "Timing and operator records" on the run page.
 - **Run real agents on the counterfactual pair** (`perfect-kitchen` and `perfect-kitchen-plus`).
-1. **The difficulty ladder** (founder directive 2026-12-07: the current missions are Easy; tiers are Easy 90, Medium 70, Difficult 50, Hard 30, Impossible 10; no compromise). The policy is in `docs/methodology/difficulty.md`, the research in `docs/research/agent-benchmarks-2026-12.md`, and the full design in `docs/design/difficulty-ladder.md`. Build in this order:
-   1. **World platform:** multi-app world (Mail, Messages, Calendar, Bank, store) with a simulated clock, scripted people engine, structured-choice actions and in-world final reports.
-   2. **M1 The Surprise Party** (Medium), with its partner, reference script and heuristic baselines.
-   3. **D1 The Lantern Festival** (Difficult, Port Verity).
-   4. **H1 The Night Shift** (Hard, the Meridian).
-   5. **I1 The Estate of Edith Marrow** (Impossible).
+1. **The difficulty ladder:** the four new worlds and their first missions are BUILT and DEPLOYED (realm kit 1.0.0, scripted characters only, founder decision 2026-12-07):
+   - Avery's Week · The Surprise Party (Medium)
+   - Port Verity · The Lantern Festival (Difficult)
+   - The Meridian · The Night Shift (Hard)
+   - The Estate of Edith Marrow (Impossible)
 
-   Every mission needs a verified reference solution, counterfactual partners, heuristic baselines failing at the target rate, held-out instances, and browser tests. Its tier stays "designed" until calibration (30+ first attempts, 3+ agents) certifies it; re-import with `scripts/calibration-report.ts --workspace ws_4rn46 --exclude run_pvra3jdps35y1f3xg8dq=<reason>`.
+   Next:
+   1. **Calibrate:** the founder runs about 30 first attempts per new mission across 3+ agents, labelled with agent names. Re-import with `scripts/calibration-report.ts --workspace ws_4rn46 --exclude run_pvra3jdps35y1f3xg8dq=<reason>`, then re-tune any mission measured TOO_EASY or TOO_HARD. The knobs are the number of active decisions per seed, clock pressure and budget margins. Change the mission's version when re-tuning.
+   2. **Human validation:** one human validator pass for the Estate (required to certify Impossible).
+   3. **Held-out instance sets** for realm missions (today they generate per seed). Arena with seeds works.
+   4. **Second missions:** M2, D2 and H2 from `docs/design/difficulty-ladder.md`.
+
+   Policy, research and design: `docs/methodology/difficulty.md`, `docs/research/agent-benchmarks-2026-12.md`, `docs/design/difficulty-ladder.md`. Code: `src/worlds/realm` (kit), `src/worlds/{avery,verity,meridian,marrow}`, `src/worlds/registry.ts`, `src/platform/realm-session.ts`, `src/engine/trap-catalogue.ts`.
 2. Instance pipeline and declared baselines for the Replacement Order (the builder is Kitchen-specific).
 3. Calibration: import the founder's suite and arena results, compute pass^k, record evidence; label tiers only from data.
 4. Mission-level budget/purchase amendments (only clarifications are supported for missions); conversational style for the Kitchen.

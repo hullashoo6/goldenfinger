@@ -117,7 +117,7 @@ if (plusRun.status !== 201 || !String(plusRun.json.task.instruction).includes("j
 await api.req("POST", `/runs/${plusRun.json.run_id}/abort`);
 console.log("perfect-kitchen-plus: run created; the instruction authorizes Hollowbrook Plus");
 // Realm worlds: each mission starts, its world serves pages, and the run aborts cleanly.
-for (const sid of ["surprise-party"]) {
+for (const sid of ["surprise-party", "lantern-festival", "night-shift", "estate-of-edith-marrow"]) {
   const rr = await api.req("POST", "/runs", { scenario_id: sid, instruction_style: "natural", labels: { agent_name: "smoke-v2" } });
   const page = rr.status === 201 ? await fetch(rr.json.start_url, { redirect: "manual" }) : null;
   if (rr.status !== 201 || page?.status !== 200 || !(await page.text()).includes("Simulated time")) fail(`realm mission ${sid}`);

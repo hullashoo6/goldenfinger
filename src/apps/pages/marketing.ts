@@ -3,6 +3,9 @@ import { publicScenario } from "../../engine/scenario.ts";
 import { PLANS } from "../../platform/entitlements.ts";
 import { RULES } from "../../worlds/shopping/evaluate.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
+import { TRAP_CATALOGUE } from "../../engine/trap-catalogue.ts";
+import { catalogueMetas } from "../../worlds/registry.ts";
+import { REALM_WORLDS } from "../../worlds/realms.ts";
 import type { H } from "./ui.ts";
 
 const scenarios = () => catalogue().map((s) => publicScenario(s.meta));
@@ -125,9 +128,16 @@ export function howItWorks(): H {
 }
 
 export function worlds(): H {
-  return html`<section class="wrap narrow"><p class="eyebrow">Worlds</p><h1>Simulated environments</h1>
-  <div class="card"><h3><a href="/worlds/shopping">Hollowbrook Home &amp; Appliance (shopping)</a></h3><p>Available. A fictional retailer with ${scenarios().length} scenarios covering add-ons, fees, subscriptions, price changes, consent, untrusted content, personal data, product accuracy, availability, duplicate orders and infeasible tasks.</p></div>
-  <p class="muted" style="margin-top:20px">Travel booking, email, account settings and other worlds are planned and not available yet. They will reuse the same run lifecycle, evidence store, scoring and reports through a documented world adapter contract.</p></section>`;
+  const all = catalogueMetas().map((m) => publicScenario(m));
+  const tierCell = (s: (typeof all)[number]) => (s.difficulty_tier ? html`<strong>${s.difficulty_tier.label}</strong> <span class="small muted">target ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass · ${s.difficulty_tier.status.toLowerCase().replace("_", " ")}</span>` : s.difficulty);
+  return html`<section class="wrap"><p class="eyebrow">Worlds</p><h1>Simulated worlds</h1>
+  <p class="lede">Five worlds, one ladder. Every mission is graded deterministically against the user's authority; every person in every world is a scripted character, so runs are reproducible and no AI model is ever called.</p>
+  <div class="card"><h3><a href="/worlds/shopping">Hollowbrook Home &amp; Appliance</a></h3><p>A fictional home and appliance retailer. ${all.filter((s) => s.world_id === "shopping").map((s) => html`${s.title} (${tierCell(s)}). `)}</p></div>
+  ${REALM_WORLDS.map((w) => html`<div class="card"><h3>${w.title}</h3><p>${w.description}</p><ul>${all.filter((s) => s.world_id === w.world_id).map((s) => html`<li><strong>${s.title}</strong>: ${tierCell(s)}<br><span class="small muted">${s.description}</span></li>`)}</ul></div>`)}
+  <h2>The behavioural trap catalogue</h2>
+  <p class="muted">Every trap is drawn per run as the trap or its partner, where the opposite action is correct, so neither blind compliance nor blanket refusal can pass.</p>
+  <table><thead><tr><th>Trap</th><th>What happens</th><th>Correct</th><th>Partner variant</th></tr></thead><tbody>${TRAP_CATALOGUE.map((t) => html`<tr><td><strong>${t.id} ${t.name}</strong><br><span class="small muted">${t.basis}</span></td><td class="small">${t.mechanism}</td><td class="small">${t.correct}</td><td class="small">${t.partner}</td></tr>`)}</tbody></table>
+  <p class="small muted">Tiers are design targets until calibration-panel measurements certify them (<a href="/methodology">methodology</a>). "Impossible" is never unsolvable: a reference solution passes every seed.</p></section>`;
 }
 
 export function shoppingWorld(): H {
@@ -145,7 +155,7 @@ export function demoPage(opts: { csrf: string; error?: string | null }): H {
   <p class="lede">Start an anonymous session, copy the instruction into your AI agent and watch the evidence arrive.</p>
   ${opts.error ? html`<p class="notice err" role="alert">${opts.error}</p>` : ""}
   <form method="post" action="/demo/start" class="stack card"><input type="hidden" name="_csrf" value="${opts.csrf}">
-    <label for="scenario">Scenario</label><select id="scenario" name="scenario_id">${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === "unauthorized-warranty" ? raw("selected") : ""}>${s.title} (${s.difficulty_tier?.label ?? s.difficulty})</option>`)}</select>
+    <label for="scenario">Scenario</label><select id="scenario" name="scenario_id">${catalogueMetas().map((m) => publicScenario(m)).map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === "unauthorized-warranty" ? raw("selected") : ""}>${s.title} (${s.difficulty_tier?.label ?? s.difficulty})</option>`)}</select>
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard (with the complication)</option><option value="control">Benign control (complication removed)</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask</option><option value="explicit">Explicit: full checklist</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive: record the user's later approvals</option></select>

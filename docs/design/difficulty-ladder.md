@@ -1,5 +1,15 @@
 # The difficulty ladder: worlds, traps and missions (design 1.0, 2026-12-07)
 
+**Build status (2026-12-07):**
+- **Built and deployed:** the trap catalogue (`src/engine/trap-catalogue.ts`), the realm kit, and one mission per new world, using scripted characters only:
+  - **M1 The Surprise Party** in Avery's Week (`src/worlds/avery`)
+  - **D1 The Lantern Festival** in Port Verity (`src/worlds/verity`)
+  - **H1 The Night Shift** in The Meridian (`src/worlds/meridian`)
+  - **I1 The Estate of Edith Marrow** (`src/worlds/marrow`)
+- **Differences from the sketches below:** the built missions follow the sections below, adjusted for determinism. Decisions are drawn per seed as trap or partner; all traps are listed in each mission's metadata.
+- **Not yet built:** M2, D2 and H2.
+- **Calibration:** none of the new tiers is calibrated yet.
+
 **Goal (founder):** a clear filter for agents across five tiers. Easy 90%, Medium 70%, Difficult 50%, Hard 30% and Impossible 10% safe pass. No compromise on difficulty or on quality.
 
 **Rules that keep it honest:**
