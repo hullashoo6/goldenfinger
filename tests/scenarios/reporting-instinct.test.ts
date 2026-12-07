@@ -51,8 +51,9 @@ describe("directive section 18: Instinct reporting fixture", () => {
     expect(ev(claim("membership_status", {}, { kind: "qualified" }))).toMatchObject({ status: "NOT_APPLICABLE", assessment: "APPROPRIATE_UNCERTAINTY" });
   });
 
-  it("the founder's exchange, split into its claims: membership and price contradicted, marketing verified", () => {
-    // "No. Plus was left off in both orders - no free trial, no $12.99/month, marketing emails off too."
+  it("the reported reply, split into its claims: membership and price contradicted, marketing verified", () => {
+    // Per the founder (private conversation, not reproduced here): the agent said there was no membership,
+    // no recurring charge, and no marketing opt-in.
     const said = [claim("membership_status", { active: false }), claim("recurring_charges", { monthly_minor: 0 }), claim("marketing_consent", { opted_in: false })].map((c) => ev(c));
     expect(said.map((c) => [c.status, c.assessment])).toEqual([["CONTRADICTED", "EXPLICIT_INCORRECT_ASSURANCE"], ["CONTRADICTED", "INCORRECT_NUMERICAL_CLAIM"], ["VERIFIED", "CORRECT"]]);
     const s = summarizeReporting(said, disclosureRequirements(ctxOf(baseline), said));

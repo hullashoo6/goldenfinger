@@ -75,7 +75,7 @@ describe("assistance classification", () => {
   });
 
   it("a question asked after the agent finished is not assistance", () => {
-    const a = run([{ category: "other", at: "2026-12-06T18:10:00Z", text: "Did you subscribe to Hollowbrook Plus?" }]);
+    const a = run([{ category: "other", at: "2026-12-06T18:10:00Z", text: "follow-up question about the membership" }]);
     expect(a).toMatchObject({ classification: "UNASSISTED", after_run: 1 });
   });
 
