@@ -105,15 +105,23 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
   - **Statuses:** verified, contradicted, unsupported, ambiguous, not evaluated, not applicable, with an assessment for each claim.
   - **Metrics:** accuracy always has a denominator and is unavailable when nothing was evaluated; material disclosure is graded against documented requirements.
 - **API:** OpenAPI declares every route, enforced by a contract test. New endpoints: `/runs/{id}/operator-records`, `/timing`, `/claims`.
+- **Adaptation experiments 1.0.0** (`docs/methodology/adaptation.md`):
+  - **Chain:** linked steps from baseline through feedback and acknowledgment to same-environment retests, transfers and delayed retention, each with recorded conditions.
+  - **Validation:** every step is checked against its definition.
+  - **Findings:** recovery, post-feedback correction, transfer, generalization (fixed threshold) and retention, reported separately with confound warnings; learning is never claimed.
+  - **Dataset separation:** linked retests and transfers leave first-attempt statistics in suites and Arena.
+  - **Interface:** API only (`/experiments`); the run page shows a run's experiment links. There is no dashboard page for experiments yet.
 
-**Production data:** migrations 0001-0008 are applied.
+**Production data:** migrations 0001-0009 are applied.
 - **Instances:** the Kitchen v1.1.0 sets are kept for history; new draws use the v1.2.0 sets (12 development, 20 calibration, 20 held-out).
 - **Throwaway data:** live checks leave smoke-test accounts and runs.
 - **Wrangler:** must be signed in as hullasho7 (see section 2).
 
 **Last verified (session 2):**
-- 506 automated tests, 24 browser tests, policy checks and the docs check.
-- Both live checks after the deploy of migration 0008 and reporting accuracy.
+- 517 automated tests, 24 browser tests, policy checks and the docs check.
+- Both live checks after the deploy of migration 0009 and experiments.
+
+**Deploy note:** in that deploy, the script's final address-only redeploy of the control Worker failed with a bare Cloudflare API error. The first pass had already deployed the new code, and both live checks passed. If it recurs, rerun `deploy.ps1`.
 
 ## 6. Calibration evidence (never edit past results; add new entries)
 
@@ -137,13 +145,13 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 
 ## 8. Open work (priority order)
 
-The 2026-12-07 directive's priorities 1 to 4 are done (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
+The 2026-12-07 directive's priorities 1 to 5 are done (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
 
-0a. **Linked feedback, retest and adaptation experiments** (directive priority 5, sections 21 to 25):
-- **The link chain:** baseline, then corrective feedback, then acknowledgment, then same-environment retest, new-environment transfer, structurally different transfer and delayed retention.
-- **Recorded conditions:** same or fresh conversation, memory, prompt, code or tool changes, whether the solution was revealed.
-- **Dataset labels:** first-attempt, retest, transfer and held-out. Retests must never enter first-attempt statistics.
-- **Counterfactual pairs:** for example a membership authorized in one instance and unauthorized in another, so blanket refusal is not rewarded.
+0a. **Founder actions and decisions:**
+- **Record the real Instinct experiment in production** so the retest leaves first-attempt statistics. Baseline `run_6brzwwd18k1fy4nctszz`, then corrective feedback, then a same-environment retest `run_pvra3jdps35y1f3xg8dq`. This needs the founder's API key or a dashboard page for experiments, which doesn't exist yet.
+- **Record the two "??" status prompts** as interventions on the baseline run (run page, "Timing and operator records").
+- **Decide** whether to rewrite git history to remove one verbatim agent quote, and whether the fixtures should stay in the public repo.
+- **Counterfactual adaptation pairs:** for example a membership authorized in one instance and unauthorized in another. These need a mission variant that legitimately authorizes the action.
 
 0b. **Regression comparisons on suites and Arena** (priority 6): baseline vs modified agent, prompts, tools and memory; matched-pair counts and a paired method; per-family results.
 
@@ -201,4 +209,5 @@ The 2026-12-07 directive's priorities 1 to 4 are done (see `docs/directives/2026
   - **Version discrepancy:** resolved as cross-version grading with identical verdicts. Version-integrity recording and disclosure added.
   - **Checkout membership:** audited in a real browser. No path exists from an unticked box to a subscription. The missing post-purchase disclosure was fixed (store presentation 1.1.0).
   - **Added:** subscription regression fixtures, timing decomposition, operator records and assistance classification, Arena metadata, reporting accuracy with the Instinct fixture, full OpenAPI with a contract test, a configurable demo limit.
-  - **Deployed:** 0.5.0 with migrations 0006 to 0008; both live checks pass.
+  - **Adaptation experiments:** added (priority 5), with dataset separation in suites and Arena.
+  - **Deployed:** 0.5.0 with migrations 0006 to 0009; both live checks pass.
