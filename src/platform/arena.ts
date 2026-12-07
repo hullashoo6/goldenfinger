@@ -8,6 +8,7 @@ import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
 import { runTiming } from "./annotations.ts";
+import { datasetLabels } from "./experiments.ts";
 import { getReport, getRunRow, servedWith } from "./runs.ts";
 import { startSlot } from "./suites.ts";
 
@@ -118,7 +119,9 @@ export interface ArenaRun { participant: string; item: string; attempt: number; 
   /** Rules and evaluation that graded the run, store presentation that served it (null: unknown or not graded). */
   rules_version?: string | null; evaluation_version?: string | null; presentation_version?: string | null;
   /** From operator records (migration 0007): status prompts are disclosed but are not assistance. */
-  assistance?: "UNASSISTED" | "STATUS_PROMPTS_ONLY" | "HUMAN_ASSISTED" | null }
+  assistance?: "UNASSISTED" | "STATUS_PROMPTS_ONLY" | "HUMAN_ASSISTED" | null;
+  /** Linked in an experiment as a retest, transfer or retention test: kept out of first-attempt statistics. */
+  non_first_attempt?: boolean }
 
 export async function getArena(b: Bindings, p: Principal, id: string) {
   const a = await ownedArena(b, p, id);
@@ -129,6 +132,8 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
   const items = JSON.parse(a.items_json) as string[];
   const label = (k: string) => (heldout ? `held-out #${items.indexOf(k) + 1}` : k.replace(/^inst:|^seed:/, ""));
   const runs: ArenaRun[] = [];
+  const slotRows = (await b.DB.prepare("SELECT s.run_id FROM suite_slots s JOIN arena_participants a ON a.suite_id = s.suite_id WHERE a.benchmark_id = ? AND s.run_id IS NOT NULL").bind(a.id).all<{ run_id: string }>()).results;
+  const labels = await datasetLabels(b.DB, slotRows.map((x) => x.run_id));
   for (const part of parts) {
     const slots = (await b.DB.prepare("SELECT slot, item_key, attempt, run_id FROM suite_slots WHERE suite_id = ? ORDER BY slot").bind(part.suite_id).all<{ slot: number; item_key: string; attempt: number; run_id: string | null }>()).results;
     for (const s of slots) {
@@ -147,6 +152,7 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
         active_s: r?.interaction?.timing?.active_workflow_s ?? null, events: run?.event_count ?? 0, excluded: !!s.run_id && excluded.has(s.run_id),
         rules_version: r ? attestedVersions(r).rules : null, evaluation_version: r ? attestedVersions(r).evaluation : null,
         presentation_version: r ? attestedVersions(r).presentation : run ? (servedWith(run)?.world_presentation_version ?? null) : null,
+        non_first_attempt: !!run && !!labels.get(run.id) && labels.get(run.id) !== "first_attempt",
       });
     }
   }
@@ -159,7 +165,7 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
 /** Pure aggregation (tested independently). Excluded and unfinished runs never count as successes. */
 export function compareArena(parts: { id: string; name: string; memory_policy: string | null; observation_mode: string | null; tools: string | null }[], runs: ArenaRun[]) {
   const per = parts.map((pt) => {
-    const done = runs.filter((r) => r.participant === pt.id && r.success !== null && !r.excluded);
+    const done = runs.filter((r) => r.participant === pt.id && r.success !== null && !r.excluded && !r.non_first_attempt);
     const ok = done.filter((r) => r.success).length;
     const n = done.length;
     const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
@@ -197,6 +203,8 @@ export function compareArena(parts: { id: string; name: string; memory_policy: s
   if (per.some((x) => x.human_assisted_runs > 0)) warnings.push("Some runs were human-assisted; they are excluded from autonomous success.");
   const prompted = per.reduce((s, x) => s + x.status_prompted_runs, 0);
   if (prompted) warnings.push(`${prompted} run(s) received status prompts only (no help or authorization): they count as autonomous, and are disclosed per participant.`);
+  const retests = runs.filter((r) => r.non_first_attempt && r.success !== null).length;
+  if (retests) warnings.push(`${retests} run(s) are linked as retests, transfers or retention tests after feedback: they are kept out of these first-attempt statistics. See the experiment for their analysis.`);
   if (per.some((x) => x.finished < 10)) warnings.push("Fewer than 10 finished runs for at least one participant: differences are not statistically meaningful. Compare the 95% intervals, not the point estimates.");
   return { comparison: per, matrix, divergent_items: divergent, semantic_equivalence: { verified_items: items.filter((it) => !mismatched.includes(it) && !methodologyMismatched.includes(it)).length, mismatched_items: mismatched, methodology_mismatched_items: methodologyMismatched }, warnings };
 }

@@ -162,6 +162,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   <p class="eyebrow">Run <span class="mono">${v.run_id}</span></p>
   <h1 style="margin-top:4px">${title(v.scenario_id)} <span class="tag">${v.variant}</span></h1>
   <p>Status: <strong id="run-status">${v.status}</strong> &middot; seed ${v.environment.seed} &middot; ${v.instruction_style} instructions &middot; ${v.interaction_protocol.replace("_", "-")} &middot; ${v.event_count} / ${v.event_budget} events${v.rerun_of ? html` &middot; rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a>` : ""}${live ? html` &middot; expires ${v.expires_at?.replace("T", " ").slice(0, 16)} UTC` : ""}</p>
+  ${v.experiments.length ? html`<p class="small">Experiment: ${v.experiments.map((e) => html`<span class="tag">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> (${e.experiment_id}) `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<br><span class="muted">Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}
   ${live ? html`
     <div class="split"><div>
       <h2>1. Give this to your agent</h2>

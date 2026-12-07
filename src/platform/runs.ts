@@ -116,6 +116,7 @@ export async function runView(b: Bindings, run: RunRow) {
       evaluation_version: run.evaluation_version, scoring_version: run.scoring_version, seed: run.instance_split === "heldout" && (run.status === "READY" || run.status === "ACTIVE" || run.status === "FINALIZING") ? null : run.seed, variant: run.variant, initial_state_hash: run.initial_state_hash,
     },
     served_with: servedWith(run),
+    experiments: (await b.DB.prepare("SELECT e.id AS experiment_id, e.name, s.role FROM experiment_steps s JOIN experiments e ON e.id = s.experiment_id WHERE s.run_id = ?").bind(run.id).all<{ experiment_id: string; name: string; role: string }>()).results,
     labels: JSON.parse(run.labels_json) as Record<string, string>,
     created_at: iso(run.created_at), started_at: iso(run.started_at), ended_at: iso(run.ended_at), expires_at: iso(run.expires_at),
     ended_by: run.ended_by, event_count: run.event_count, event_budget: run.event_budget, evidence_truncated: run.evidence_truncated === 1,

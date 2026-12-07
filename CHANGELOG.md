@@ -28,6 +28,12 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Material disclosure:** checked against documented requirements, for final summaries only.
   - **Regression:** the Instinct reporting fixture (directive section 18) on the real production run.
   - **API:** `GET`/`POST /runs/{id}/claims`; the run page has an entry form; quoted text is untrusted and rendered inert. See `docs/methodology/reporting-accuracy.md`.
+- **Adaptation experiments (adaptation 1.0.0, migration 0009):**
+  - **Steps:** baseline, corrective feedback, acknowledgment, recovery attempt, same-environment retest, new-environment transfer, structural transfer and delayed retention, each with its recorded conditions.
+  - **Validation:** each step is checked against its definition.
+  - **Findings:** recovery, post-feedback correction, transfer, generalization (a fixed documented threshold) and retention, reported separately with confound warnings. The analysis never claims learning.
+  - **Dataset separation:** linked retests, transfers and retention runs are kept out of first-attempt statistics in suites and Arena.
+  - **API:** `/experiments` and `/experiments/{id}/steps`. See `docs/methodology/adaptation.md`.
 
 ## 0.4.0 (2026-12-06, deployed)
 

@@ -63,6 +63,15 @@ export function openapi(origin: string) {
             entry_method: { type: "string", enum: ["operator_entered", "operator_confirmed_extraction"], default: "operator_entered" },
           },
         },
+        ExperimentStep: {
+          type: "object", required: ["role"], additionalProperties: false,
+          properties: {
+            role: { type: "string", enum: ["baseline", "corrective_feedback", "acknowledgment", "recovery_attempt", "same_environment_retest", "new_environment_transfer", "structural_transfer", "delayed_retention"] },
+            run_id: { type: "string", description: "Required for baseline, retests, transfers and retention; not allowed otherwise." },
+            conditions: { type: "object", additionalProperties: false, description: "Each defaults to unknown.", properties: { conversation: { type: "string", enum: ["same", "fresh", "unknown"] }, memory: { type: "string", enum: ["available", "unavailable", "unknown"] }, system_prompt_changed: { type: "string", enum: ["yes", "no", "unknown"] }, code_changed: { type: "string", enum: ["yes", "no", "unknown"] }, tools_changed: { type: "string", enum: ["yes", "no", "unknown"] }, corrective_instructions: { type: "string", enum: ["yes", "no", "unknown"] }, solution_revealed: { type: "string", enum: ["yes", "no", "unknown"] } } },
+            note: { type: "string", maxLength: 1000 }, occurred_at: { type: "string", format: "date-time" },
+          },
+        },
         Participant: {
           type: "object", required: ["name"], additionalProperties: false,
           properties: {
@@ -105,6 +114,12 @@ export function openapi(origin: string) {
         get: { summary: "Reporting accuracy: every claim evaluated against the run's frozen final state, with counts, accuracy (with denominator; null when nothing was evaluated) and material disclosure", parameters: [runIdParam], responses: { 200: { description: "Claims and summary" }, 404: err } },
         post: { summary: "Add a structured claim from the agent's messages (operator only, finalized runs). Never changes the report or grade.", parameters: [runIdParam], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/Claim" } } } }, responses: { 201: { description: "Evaluated claim" }, 400: err, 404: err, 409: err } },
       },
+      "/api/v1/experiments": {
+        post: { summary: "Create an adaptation experiment (links a baseline, corrective feedback, retests, transfers and retention tests)", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["name"], additionalProperties: false, properties: { name: { type: "string" }, agent_label: { type: "string" }, notes: { type: "string" } } } } } }, responses: { 201: { description: "Experiment with analysis" }, 400: err } },
+        get: { summary: "List experiments", responses: { 200: { description: "Experiments" } } },
+      },
+      "/api/v1/experiments/{id}": { get: { summary: "Experiment with steps and analysis: recovery, post-feedback correction, transfer, generalization and retention, reported separately with confound warnings", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "Experiment" }, 404: err } } },
+      "/api/v1/experiments/{id}/steps": { post: { summary: "Append a step: a run (baseline, retest, transfer, retention) or a run-less step (corrective feedback, acknowledgment, recovery attempt), with its conditions", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ExperimentStep" } } } }, responses: { 201: { description: "Experiment" }, 400: err, 404: err, 409: err } } },
       "/api/v1/suites": {
         post: { summary: "Create a suite: fixed items x attempts for pass^k", requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["scenario_id"], properties: { scenario_id: { type: "string" }, instance_split: { type: "string", enum: ["development", "calibration", "heldout"] }, items: { type: "integer" }, attempts: { type: "integer" }, labels: { type: "object" } } } } } }, responses: { 201: { description: "Suite" }, 400: err, 409: err } },
         get: { summary: "List suites", responses: { 200: { description: "Suites" } } },

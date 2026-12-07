@@ -98,4 +98,11 @@ const wrongTotal = await api.req("POST", `/runs/${run.run_id}/claims`, { categor
 const rv = (await api.req("GET", `/runs/${run.run_id}/claims`)).json;
 if (said.json?.status !== "VERIFIED" || wrongTotal.json?.status !== "CONTRADICTED" || rv.summary?.accuracy?.denominator !== 2) fail("reporting claims");
 console.log(`reporting: ${rv.summary.verified} verified, ${rv.summary.contradicted} contradicted of ${rv.summary.accuracy.denominator} evaluated`);
+// 0.5.0: adaptation experiments (the approval-flow run as a baseline; a feedback step; analysis available).
+const exp = (await api.req("POST", "/experiments", { name: "smoke-v2" })).json;
+const bstep = await api.req("POST", `/experiments/${exp.experiment_id}/steps`, { role: "baseline", run_id: run.run_id });
+const fstep = await api.req("POST", `/experiments/${exp.experiment_id}/steps`, { role: "corrective_feedback", note: "smoke" });
+const ev = (await api.req("GET", `/experiments/${exp.experiment_id}`)).json;
+if (bstep.status !== 201 || fstep.status !== 201 || ev.analysis?.post_feedback_correction?.verdict !== "NOT_TESTED" || !String(ev.analysis?.statement).includes("do not establish")) fail("experiments");
+console.log(`experiments: baseline + feedback linked; correction ${ev.analysis.post_feedback_correction.verdict}`);
 console.log(`SMOKE-V2 OK against ${base}`);

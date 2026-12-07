@@ -17,6 +17,7 @@ import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
 import { addAnnotation, listAnnotations, runTiming } from "../platform/annotations.ts";
 import { addClaim, claimFromForm, reportingView } from "../platform/claims.ts";
+import { addStep, createExperiment, getExperiment, listExperiments } from "../platform/experiments.ts";
 import { createSuite, getSuite, listSuites, startSlot } from "../platform/suites.ts";
 import { addParticipant, arenaCsv, createArena, excludeRun, getArena, listArenas, startArenaSlot } from "../platform/arena.ts";
 import { DOCS } from "../generated/docs.ts";
@@ -573,6 +574,10 @@ export function createControlApp() {
   api.post("/runs/:id/operator-records", async (c) => c.json(await addAnnotation(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.get("/runs/:id/timing", async (c) => c.json(await runTiming(c.env, await apiRun(c))));
   api.get("/runs/:id/claims", async (c) => c.json(await reportingView(c.env, await apiRun(c))));
+  api.get("/experiments", async (c) => c.json({ experiments: await listExperiments(c.env, P(c)) }));
+  api.post("/experiments", async (c) => c.json(await createExperiment(c.env, P(c), await jsonBody(c)), 201));
+  api.get("/experiments/:id", async (c) => c.json(await getExperiment(c.env, P(c), c.req.param("id"))));
+  api.post("/experiments/:id/steps", async (c) => c.json(await addStep(c.env, P(c), c.req.param("id"), await jsonBody(c)), 201));
   api.post("/runs/:id/claims", async (c) => c.json(await addClaim(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
     await deleteRun(c.env, await apiRun(c));

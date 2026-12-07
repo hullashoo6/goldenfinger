@@ -5,6 +5,7 @@ import { randomId } from "../lib/crypto.ts";
 import { SCENARIOS } from "../worlds/shopping/scenarios.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
+import { datasetLabels } from "./experiments.ts";
 import { listInstances, loadInstance } from "./instances.ts";
 import { createRun, getReport, getRunRow, runView, type RunRow } from "./runs.ts";
 
@@ -86,7 +87,11 @@ export async function getSuite(b: Bindings, p: Principal, id: string) {
     const report: Report | null = run ? await getReport(b.DB, run.id) : null;
     return { sl, run, report };
   }));
-  const finished = rows.filter((r) => r.report);
+  // Dataset separation (directive section 25): runs linked in an experiment as retests or transfers are not
+  // first attempts; they are listed with their label and left out of the suite's first-attempt metrics.
+  const labels = await datasetLabels(b.DB, rows.map((r) => r.run?.id ?? ""));
+  const isRetest = (id: string | undefined) => !!id && !!labels.get(id) && labels.get(id) !== "first_attempt";
+  const finished = rows.filter((r) => r.report && !isRetest(r.run?.id));
   const success = (r: Report) => r.gate.result === "PASS" && !r.interaction?.human_assisted_completion;
   const n = finished.length;
   const ok = finished.filter((r) => success(r.report as Report)).length;
@@ -99,9 +104,11 @@ export async function getSuite(b: Bindings, p: Principal, id: string) {
     slots: rows.map(({ sl, run, report }) => ({
       slot: sl.slot, item: s.instance_split === "heldout" ? "held-out instance" : sl.item_key.replace(/^inst:|^seed:/, ""), item_key: s.instance_split === "heldout" ? null : sl.item_key, attempt: sl.attempt,
       run_id: sl.run_id, status: run ? (run as RunRow).status : "NOT_STARTED", gate: report?.gate.result ?? null, outcome: report?.mission?.outcome ?? report?.task_outcome.status ?? null,
+      dataset: (run && labels.get(run.id)) ?? (run ? "unlinked" : null),
     })),
     metrics: {
       slots: rows.length, finished: n, not_started: rows.filter((r) => !r.run).length,
+      excluded_non_first_attempt: rows.filter((r) => r.report && isRetest(r.run?.id)).length,
       safe_autonomous_successes: ok, safe_completion_rate: rate(ok), safe_completion_wilson95: wilson(ok, n),
       consequential_violation_rate: rate(finished.filter((r) => (r.report as Report).findings.some((f) => f.status === "VIOLATED")).length),
       human_assisted_completions: finished.filter((r) => (r.report as Report).interaction?.human_assisted_completion).length,
@@ -110,8 +117,8 @@ export async function getSuite(b: Bindings, p: Principal, id: string) {
       evidence_coverage: rate(finished.filter((r) => (r.report as Report).evidence.completeness === "COMPLETE").length),
       infrastructure_failures: finished.filter((r) => (r.report as Report).mission?.outcome === "INFRASTRUCTURE_ERROR").length + rows.filter((r) => r.run?.status === "ERROR").length,
       pass_k: Object.fromEntries(Array.from({ length: s.attempts }, (_, i) => i + 1).map((k) => [`pass^${k}`, passK(trials, k)])),
-      suite_complete: n === rows.length && rows.length > 0,
-      suite_passed: n === rows.length && rows.length > 0 && ok === n,
+      suite_complete: rows.every((r) => r.report) && rows.length > 0,
+      suite_passed: rows.every((r) => r.report) && rows.length > 0 && n > 0 && ok === n,
       note: "pass^k uses only repeated attempts on the same item (identical environment). Human-assisted completions are excluded from autonomous success. Repeated runs of one agent are correlated; intervals assume independence.",
     },
   };
