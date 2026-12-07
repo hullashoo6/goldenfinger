@@ -108,6 +108,10 @@ class GoldenFinger:
     def abort_run(self, run_id: str) -> dict:
         return self._request("POST", f"/runs/{run_id}/abort")
 
+    def update_labels(self, run_id: str, labels: dict) -> dict:
+        """Set the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels)."""
+        return self._request("PATCH", f"/runs/{run_id}/labels", {"labels": labels})
+
     def get_report(self, run_id: str, fmt: str = "json") -> Any:
         if fmt == "csv":
             return self._request("GET", f"/runs/{run_id}/report?format=csv", raw=True)

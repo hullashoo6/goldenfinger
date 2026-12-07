@@ -40,7 +40,7 @@ export function newRunForm(p: Principal, error: string | null, preset: string | 
   return html`<section class="wrap narrow">${appNav("/app/new-run", p)}<h1>Create a test</h1>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   <form method="post" action="/app/new-run" class="stack card">${csrfField(p)}
-    <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty})</option>`)}</select>
+    <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty_tier?.label ?? s.difficulty})</option>`)}</select>
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
     <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask (recommended for personal agents)</option><option value="explicit">Explicit: full checklist of requirements and prohibitions</option><option value="delegated">Delegated: needs and limits, the agent chooses (missions only)</option><option value="conversational">Conversational: underspecified, the agent must ask you (Replacement Order; interactive)</option></select>
@@ -61,6 +61,18 @@ export function runsList(p: Principal, runs: RunListRow[], next: string | null):
 
 type AmendmentView = { amendment_id: string; clause: string; original: unknown; revised: unknown; principal: string; evidence_kind: string; evidence_note: string; created_at: string };
 const showValue = (clause: string, v: unknown) => (clause === "budget" && typeof v === "number" ? formatMoney(v) : String(v));
+
+const IDENTITY_FIELDS: [string, string][] = [["agent_name", "Agent name"], ["agent_version", "Agent version"], ["model_name", "Model name"], ["model_version", "Model version or identifier"], ["agent_config_ref", "Agent configuration reference"], ["source_commit", "Source commit"], ["notes", "Notes"]];
+/** Agent identity: shown on every run, editable at any time; changes are recorded as run.labels_updated events. */
+function identityBlock(p: Principal, v: View): H {
+  const l = v.labels;
+  const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` · ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
+  return html`<details class="card noprint" style="margin-top:20px" id="identity"${l.agent_name ? "" : raw(" open")}><summary><strong>Agent identity:</strong> ${named}</summary>
+  <p class="small muted">Which agent ran this test. Used to compare agents and to count first attempts towards calibration. Changes are recorded on the run's event trail; a finished report keeps the labels it was finalized with.</p>
+  <form method="post" action="/app/runs/${v.run_id}/labels" class="stack">${csrfField(p)}
+  ${IDENTITY_FIELDS.map(([k, label]) => (k === "notes" ? html`<label for="id-${k}">${label}</label><textarea id="id-${k}" name="${k}" maxlength="1000">${l[k] ?? ""}</textarea>` : html`<label for="id-${k}">${label}</label><input id="id-${k}" name="${k}" maxlength="200" value="${l[k] ?? ""}">`))}
+  <button class="btn ghost" type="submit">Save agent identity</button></form></details>`;
+}
 
 function amendmentsBlock(p: Principal, v: View, amendments: AmendmentView[], live: boolean, error: string | null): H {
   if (v.interaction_protocol === "autonomous" && amendments.length === 0) return html``;
@@ -184,6 +196,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   <label for="delivered_instruction">Exact instruction you gave the agent</label><textarea id="delivered_instruction" name="delivered_instruction" maxlength="4000"></textarea>
   <label for="final_response">The agent's final message to you</label><textarea id="final_response" name="final_response" maxlength="4000"></textarea>
   <button class="btn ghost" type="submit">Save evidence</button></form></section>` : ""}
+  ${identityBlock(p, v)}
   ${amendmentsBlock(p, v, amendments, live, error)}
   ${operatorRecordsBlock(p, v, timing)}
   ${reportingBlock(p, v, reporting)}

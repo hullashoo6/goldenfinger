@@ -70,6 +70,9 @@ export function claimFromForm(f: Record<string, string | undefined>) {
 
 /** Every claim evaluated against the frozen final state, with the reporting summary. Read-only. */
 export async function reportingView(b: Bindings, run: RunRow) {
+  // Realm worlds grade the agent's in-world final report directly (the mission's report clause); the shopping
+  // claim checker does not apply to them.
+  if (run.world_id !== "shopping") return { run_id: run.id, available: false, in_world: true, claims: [], summary: null };
   const claimRows = await rows(b, run);
   const report = await getReport(b.DB, run.id);
   const snap = await b.DB.prepare("SELECT state_json FROM run_snapshots WHERE run_id = ? AND kind = 'final'").bind(run.id).first<{ state_json: string }>();

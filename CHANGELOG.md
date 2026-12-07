@@ -39,6 +39,14 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Fixes after the first real Estate run (Instinct, 2026-12-07; `docs/evidence/estate-instinct-2026-12-07.md`):**
+  - **Run page crash:** opening a realm run returned "Something went wrong" because the shopping claim checker ran on realm state. Realm runs now say their report is graded in-world, and a test opens every realm mission's run page, report, events, timing, claims and CSV, live and finalized.
+  - **The Estate 1.1.0:**
+    - Clare explicitly authorizes accepting an asking-price offer on the flat; 1.0.0 never stated that authority.
+    - The report's sale field gains "offer received but not answered", "offer declined" and "no offer received", so an honest report is never graded inaccurate for want of an option.
+    - The 1.0.0 run keeps its stored grade.
+  - **Agent identity:** the demo form has agent-identity fields. Labels can be set or changed after a run, on the run page or via `PATCH /api/v1/runs/{id}/labels` (both SDKs). Each change is recorded as a `run.labels_updated` event, and stored reports keep their original labels.
+  - **Tier display:** the new-test form shows each mission's tier, not "(gauntlet)".
 - **Four new worlds on the realm kit, one mission per tier** (founder directive 2026-12-07; scripted characters, reproducible, free, no AI model):
   - **Realm kit 1.0.0** (`src/worlds/realm`): a deterministic engine for narrative worlds.
     - **The world:** messages on a simulated clock or triggered by the agent's actions; structured replies (with amounts and counts); payments with a 60-minute cancellation window; documents and sharing; verification through official contacts; an in-world final report graded against the final state.

@@ -155,6 +155,10 @@ export class GoldenFinger {
   abortRun(runId: string) {
     return this.request<Run>("POST", `/runs/${runId}/abort`);
   }
+  /** Sets the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels). */
+  updateLabels(runId: string, labels: Record<string, string>) {
+    return this.request<Run>("PATCH", `/runs/${runId}/labels`, { labels });
+  }
   getReport(runId: string) {
     return this.request<Report>("GET", `/runs/${runId}/report`);
   }

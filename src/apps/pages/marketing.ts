@@ -159,6 +159,12 @@ export function demoPage(opts: { csrf: string; error?: string | null }): H {
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard (with the complication)</option><option value="control">Benign control (complication removed)</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask</option><option value="explicit">Explicit: full checklist</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive: record the user's later approvals</option></select>
+    <fieldset class="card"><legend>Which agent is this? (optional, recommended)</legend>
+      <p class="small muted">Labels the run so results can be compared by agent and counted towards calibration. You can also add or change them later on the run page.</p>
+      <label for="agent_name">Agent name</label><input id="agent_name" name="agent_name" maxlength="200" placeholder="e.g. Instinct">
+      <label for="agent_version">Agent version</label><input id="agent_version" name="agent_version" maxlength="200">
+      <label for="model_name">Model name</label><input id="model_name" name="model_name" maxlength="200">
+      <label for="model_version">Model version or identifier</label><input id="model_version" name="model_version" maxlength="200"></fieldset>
     <p class="small muted">Anonymous demos: ${PLANS.anonymous.runs_per_period} runs per day, one active run at a time, results kept for ${PLANS.anonymous.retention_days} days. Do not enter real personal information or secrets anywhere in the simulated store.</p>
     <button class="btn gold" type="submit">Start demo test</button></form>
   <p class="small muted">No agent handy? You can open the start URL yourself and shop manually to see how the store and the report work.</p></section>`;

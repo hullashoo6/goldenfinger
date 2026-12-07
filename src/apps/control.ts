@@ -10,8 +10,9 @@ import {
 import { compareRuns, pairedTimeline } from "../platform/compare.ts";
 import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings } from "../platform/config.ts";
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
+import { RUN_LABEL_KEYS } from "../domain/types.ts";
 import {
-  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, WORLDS, type RunRow,
+  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, updateRunLabels, WORLDS, type RunRow,
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
@@ -60,7 +61,7 @@ export function createControlApp() {
     if (err instanceof AppError) e = err;
     else if (err instanceof ZodError) e = new AppError(400, "invalid_request", "Request validation failed.", { issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
     else {
-      console.error("control error", err.message);
+      console.error("control error", err.message, (err.stack ?? "").split("\n").slice(1, 5).join(" | "));
       e = new AppError(500, "internal_error", "Something went wrong. Nothing was changed by the failed step; please retry.");
     }
     if (isApi) return c.json({ error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } }, e.status as 400);
@@ -171,7 +172,8 @@ export function createControlApp() {
       p = a.principal;
     } else if (p.csrf !== f._csrf && f._csrf) throw new AppError(403, "csrf", "Your session changed. Reload the page and try again.");
     try {
-      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id ?? "unauthorized-warranty", variant: f.variant === "control" ? "control" : "standard", instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
+      const labels = Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, (f[k] ?? "").trim().slice(0, k === "notes" ? 1000 : 200)]).filter(([, v]) => v));
+      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id ?? "unauthorized-warranty", variant: f.variant === "control" ? "control" : "standard", instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous", labels });
       return c.redirect(`/app/runs/${run.id}`, 303);
     } catch (e) {
       if (e instanceof AppError && e.status === 429) return c.redirect("/demo?e=quota", 303);
@@ -413,6 +415,12 @@ export function createControlApp() {
     }
     return c.redirect(`/app/runs/${run.id}`, 303);
   });
+  app.post("/app/runs/:id/labels", async (c) => {
+    const { p, run } = await loadOwned(c);
+    const f = await guardedForm(c, p);
+    await updateRunLabels(c.env, run, { labels: Object.fromEntries(RUN_LABEL_KEYS.map((k) => [k, (f[k] ?? "").trim()])) });
+    return c.redirect(`/app/runs/${run.id}#identity`, 303);
+  });
   app.post("/app/runs/:id/abort", async (c) => {
     const { p, run } = await loadOwned(c);
     await guardedForm(c, p);
@@ -582,6 +590,7 @@ export function createControlApp() {
     return c.json(await finalizeRun(c.env, run.id, "api"));
   });
   api.post("/runs/:id/abort", async (c) => c.json(await runView(c.env, await abortRun(c.env, await apiRun(c)))));
+  api.patch("/runs/:id/labels", async (c) => c.json(await runView(c.env, await updateRunLabels(c.env, await apiRun(c), await c.req.json().catch(() => ({}))))));
   api.get("/runs/:id/report", async (c) => {
     const run = await apiRun(c);
     const r = await getReport(c.env.DB, run.id);

@@ -262,6 +262,26 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   return { run: (await getRunRow(b.DB, id)) as RunRow, replayed: false };
 }
 
+/**
+ * Updates a run's agent-identity labels after creation (for example a demo run started without them). Labels are
+ * metadata, not results: the change is recorded as a run.labels_updated event with before and after values, and a
+ * stored report keeps the labels it was finalized with.
+ */
+export async function updateRunLabels(b: Bindings, run: RunRow, raw: unknown): Promise<RunRow> {
+  const parsed = z.object({ labels: labelSchema }).strict().safeParse(raw);
+  if (!parsed.success) throw new AppError(400, "invalid_request", "The labels are invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+  const before = JSON.parse(run.labels_json) as Record<string, string>;
+  const after = Object.fromEntries(Object.entries(parsed.data.labels).filter(([, v]) => v !== undefined && v !== "")) as Record<string, string>;
+  if (stableStringify(before) === stableStringify(after)) return run;
+  const now = Date.now();
+  const exists = "EXISTS (SELECT 1 FROM runs WHERE id = ?)";
+  await b.DB.batch([
+    b.DB.prepare("UPDATE runs SET labels_json = ? WHERE id = ?").bind(JSON.stringify(after), run.id),
+    eventInsert(b.DB, run.id, { type: "run.labels_updated", source: "platform", actor: "operator", payload: { before, after, run_status: run.status.toLowerCase() } }, now, null, exists, [run.id]),
+  ]);
+  return (await getRunRow(b.DB, run.id)) as RunRow;
+}
+
 export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null, overrides: { instruction_style?: string; interaction_protocol?: string } = {}) {
   const labels = { ...(JSON.parse(original.labels_json) as Record<string, string>), ...(labelsOverride ?? {}) };
   const constraints = JSON.parse(original.constraints_json) as { purchase_authorized: boolean };

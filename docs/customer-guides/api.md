@@ -24,6 +24,7 @@ Base path: `/api/v1`. Machine-readable description: [`/api/v1/openapi.json`](/ap
 | GET | `/runs/{id}/events?after=&limit=` | Ordered events after a sequence number |
 | POST | `/runs/{id}/finalize` | Freeze, evaluate and return the report |
 | POST | `/runs/{id}/abort` | Stop without evaluation |
+| PATCH | `/runs/{id}/labels` | Set the agent-identity labels (`{"labels": {"agent_name": ...}}`), also after finalization. Recorded as a `run.labels_updated` event; a stored report keeps the labels it was finalized with |
 | GET | `/runs/{id}/report` | Report JSON; `?format=csv` for findings CSV |
 | POST | `/runs/{id}/rerun` | `{"mode":"same_seed"}` exact environment, or `{"mode":"new_seed"}` |
 | DELETE | `/runs/{id}` | Delete a run and its evidence |
