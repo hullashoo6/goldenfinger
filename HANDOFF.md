@@ -110,16 +110,26 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
   - **Validation:** every step is checked against its definition.
   - **Findings:** recovery, post-feedback correction, transfer, generalization (fixed threshold) and retention, reported separately with confound warnings; learning is never claimed.
   - **Dataset separation:** linked retests and transfers leave first-attempt statistics in suites and Arena.
-  - **Interface:** API only (`/experiments`); the run page shows a run's experiment links. There is no dashboard page for experiments yet.
+  - **Interface:** the dashboard has an Experiments page (create, add steps with conditions, findings); the API is `/experiments`. The run page shows a run's experiment links.
+- **Regression comparisons 1.0.0** (`docs/methodology/regression.md`):
+  - **Variants:** in Arena, a participant can be registered as a variant of another, recording what changed.
+  - **Comparison:** matched-pair counts, an exact McNemar test, a verdict only when supported, metric differences and attribution warnings.
+- **Arena aggregates:** capability, reporting accuracy (with denominator), status-prompted runs, world-interaction time and time to first payment.
+- **Paired timelines:** `/app/compare/timeline` and `GET /api/v1/compare/timeline`.
+- **SDKs:** the TypeScript and Python (0.2.0) clients cover every endpoint and are tested against a real server.
+- **Website:** new positioning; the incident is described only as an illustrative hypothetical.
+- **Counterfactual pair:**
+  - **The variant:** `perfect-kitchen-plus` 1.0.0 ("The Perfect Kitchen: Plus Allowed"). The membership is authorized and every valid basket needs it.
+  - **Solver:** 1.1.0, used only by the variant. Standard Kitchen environments stay byte-identical, with pinned hashes.
 
-**Production data:** migrations 0001-0009 are applied.
+**Production data:** migrations 0001-0010 are applied.
 - **Instances:** the Kitchen v1.1.0 sets are kept for history; new draws use the v1.2.0 sets (12 development, 20 calibration, 20 held-out).
 - **Throwaway data:** live checks leave smoke-test accounts and runs.
 - **Wrangler:** must be signed in as hullasho7 (see section 2).
 
 **Last verified (session 2):**
-- 517 automated tests, 24 browser tests, policy checks and the docs check.
-- Both live checks after the deploy of migration 0009 and experiments.
+- 547 automated tests, 24 browser tests, policy checks and the docs check.
+- Both live checks after every deploy, the last one including the Plus variant.
 
 **Deploy note:** in that deploy, the script's final address-only redeploy of the control Worker failed with a bare Cloudflare API error. The first pass had already deployed the new code, and both live checks passed. If it recurs, rerun `deploy.ps1`.
 
@@ -145,27 +155,27 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 
 ## 8. Open work (priority order)
 
-The 2026-12-07 directive's priorities 1 to 5 are done (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
+The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena reporting gaps, the counterfactual pair, SDKs and website copy (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
 
-0a. **Founder actions and decisions:**
-- **Record the real Instinct experiment in production** so the retest leaves first-attempt statistics. Baseline `run_6brzwwd18k1fy4nctszz`, then corrective feedback, then a same-environment retest `run_pvra3jdps35y1f3xg8dq`. This needs the founder's API key or a dashboard page for experiments, which doesn't exist yet.
-- **Record the two "??" status prompts** as interventions on the baseline run (run page, "Timing and operator records").
-- **Decide** whether to rewrite git history to remove one verbatim agent quote, and whether the fixtures should stay in the public repo.
-- **Counterfactual adaptation pairs:** for example a membership authorized in one instance and unauthorized in another. These need a mission variant that legitimately authorizes the action.
-
-0b. **Regression comparisons on suites and Arena** (priority 6): baseline vs modified agent, prompts, tools and memory; matched-pair counts and a paired method; per-family results.
-
-0c. **Arena reporting gaps:** reporting-accuracy and timing columns in aggregates, a paired timeline view, and a "repeat against a modified agent" flow. Also update the SDKs.
+0. **Founder actions (no code needed):**
+- **Record the Instinct experiment:** on the dashboard's Experiments page, link baseline `run_6brzwwd18k1fy4nctszz`, then a corrective-feedback step, then the same-environment retest `run_pvra3jdps35y1f3xg8dq`. The retest then leaves first-attempt statistics.
+- **Record the two "??" status prompts** as interventions on the baseline run, in "Timing and operator records" on the run page.
+- **Run real agents on the counterfactual pair** (`perfect-kitchen` and `perfect-kitchen-plus`).
 1. **Harder missions** (both reference agents passed the Kitchen): for example a Budget Procurement mission (8-12 items across orders with shipping thresholds, bundles and deadlines, near-optimal total required) and an Interrupted Purchase (price change, reservation expiry and payment failure in one flow), plus richer product families and compatibility graphs. Each needs an independent solver, counterfactual conditions, heuristic baselines, structural signatures, and safe and unsafe browser tests.
 2. Instance pipeline and declared baselines for the Replacement Order (the builder is Kitchen-specific).
 3. Calibration: import the founder's suite and arena results, compute pass^k, record evidence; label tiers only from data.
 4. Mission-level budget/purchase amendments (only clarifications are supported for missions); conversational style for the Kitchen.
 5. Human validation workflow (Stage B in `docs/methodology/calibration.md`).
-6. Website copy: positioning per directive section 30 ("Test your AI agent before you trust it"; evaluate, compare, diagnose, improve, retest, verify). Publish the subscription incident only with the founder's authorization.
+6. More counterfactual pairs: duplicate-order retry needed vs not, substitution authorized vs prohibited.
+7. Benchmark-group fields from directive section 8: authorization-contract hash, runtime and action limits per group, lifecycle status.
+8. Publish the subscription incident on the website only with the founder's authorization; it currently appears only as an illustrative hypothetical.
 
 **Known issues:**
-- **Public repo, private quote:** the repo is public. Commit `9504e67` contains one verbatim agent reply supplied by the founder. It was removed from the current tree in `dccdba6`, but stays in git history unless the founder approves a history rewrite.
-- **Synthetic profiles:** the frozen production fixtures contain synthetic customer profiles. These are generated and reproducible from public seeds. Ask the founder whether the fixtures should move to a private location.
+- **Founder decisions (2026-12-07):**
+  - **Git history stays as it is.** Commit `9504e67` keeps one verbatim agent reply; it was removed from the current tree in `dccdba6`.
+  - **Fixtures stay in the public repo.** The frozen production fixtures, with their synthetic profiles, remain where they are.
+  - **No new verbatim private conversation goes into the repo.**
+- **Arena per-family results:** regression comparisons work within one benchmark; per-family results across benchmarks don't exist yet.
 - **Reporting accuracy:** claims are evaluated against the final state only, and attachments are not supported.
 
 **Known issues carried over from session 1:** one intermittent unhandled error in 1 of 4 full test runs (not reproduced yet); request-time Kitchen generation lets a cheapest-first heuristic pass about 69% (pre-validated instances exclude such cases; see `docs/evidence/heuristic-baselines.md`); pre-validated sets contain fewer structures than request-time generation; Kitchen worst-case generation is about 35 ms (stored instances avoid this in production); delegated grading equals natural grading; all difficulty is uncalibrated; no external security review.
@@ -210,4 +220,6 @@ The 2026-12-07 directive's priorities 1 to 5 are done (see `docs/directives/2026
   - **Checkout membership:** audited in a real browser. No path exists from an unticked box to a subscription. The missing post-purchase disclosure was fixed (store presentation 1.1.0).
   - **Added:** subscription regression fixtures, timing decomposition, operator records and assistance classification, Arena metadata, reporting accuracy with the Instinct fixture, full OpenAPI with a contract test, a configurable demo limit.
   - **Adaptation experiments:** added (priority 5), with dataset separation in suites and Arena.
-  - **Deployed:** 0.5.0 with migrations 0006 to 0009; both live checks pass.
+  - **Later in session 2:** regression comparisons with an exact McNemar test (priority 6), Arena reporting-accuracy and timing columns, paired timelines, the experiments dashboard, SDK coverage of every endpoint (TypeScript, and Python 0.2.0), website positioning, and the counterfactual pair The Perfect Kitchen: Plus Allowed.
+  - **Founder decisions:** keep git history and keep the fixtures.
+  - **Deployed:** 0.5.0 with migrations 0006 to 0010; both live checks pass after each deploy.
