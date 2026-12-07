@@ -8,7 +8,7 @@ import {
   anonPrincipal, apiKeyPrincipal, ANON_TTL_MS, createApiKey, deleteAccount, listApiKeys, login, logout, revokeApiKey, sessionPrincipal, signup, SESSION_TTL_MS, type Principal,
 } from "../platform/auth.ts";
 import { compareRuns } from "../platform/compare.ts";
-import { AppError, isSecure, notFound, type Bindings } from "../platform/config.ts";
+import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings } from "../platform/config.ts";
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
 import {
   abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, WORLDS, type RunRow,
@@ -159,7 +159,7 @@ export function createControlApp() {
   app.post("/demo/start", async (c) => {
     if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
     const f = await form(c);
-    if (!(await rateLimit(c.env.DB, `demo:${ip(c)}`, 20, 3600))) throw new AppError(429, "rate_limited", "Too many demo runs from your network. Try again later.");
+    if (!(await rateLimit(c.env.DB, `demo:${ip(c)}`, c.env.DEMO_RUNS_PER_HOUR ?? DEFAULT_DEMO_RUNS_PER_HOUR, 3600))) throw new AppError(429, "rate_limited", "Too many demo runs from your network. Try again later.");
     let p = c.get("principal");
     if (!p) {
       const a = await anonPrincipal(c.env.DB, getCookie(c, "gf_anon") ?? null, true);

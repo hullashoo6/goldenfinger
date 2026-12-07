@@ -23,7 +23,7 @@ export interface Started {
  * Starts the control plane and the world plane on two local ports (two distinct origins),
  * backed by a node:sqlite database with the same migrations used on Cloudflare D1.
  */
-export async function startServers(opts: { dbPath?: string; controlPort?: number; worldPort?: number; host?: string; secret?: string } = {}): Promise<Started> {
+export async function startServers(opts: { dbPath?: string; controlPort?: number; worldPort?: number; host?: string; secret?: string; demoRunsPerHour?: number } = {}): Promise<Started> {
   const host = opts.host ?? "127.0.0.1";
   const db = new NodeSqliteDb(opts.dbPath ?? ":memory:");
   db.migrate(join(ROOT, "migrations"));
@@ -33,7 +33,7 @@ export async function startServers(opts: { dbPath?: string; controlPort?: number
     new Promise<ReturnType<typeof serve>>((resolve) => {
       const s = serve({ fetch, port, hostname: host }, () => resolve(s));
     });
-  const bindings: Bindings = { DB: db, CONTROL_ORIGIN: "", WORLD_ORIGIN: "", WORLD_TOKEN_SECRET: opts.secret ?? randomToken(32), ENVIRONMENT: "development" };
+  const bindings: Bindings = { DB: db, CONTROL_ORIGIN: "", WORLD_ORIGIN: "", WORLD_TOKEN_SECRET: opts.secret ?? randomToken(32), ENVIRONMENT: "development", ...(opts.demoRunsPerHour ? { DEMO_RUNS_PER_HOUR: opts.demoRunsPerHour } : {}) };
   const cs = await listen((r) => control.fetch(r, bindings), opts.controlPort ?? 0);
   const ws = await listen((r) => world.fetch(r, bindings), opts.worldPort ?? 0);
   bindings.CONTROL_ORIGIN = `http://${host}:${(cs.address() as AddressInfo).port}`;

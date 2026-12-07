@@ -52,6 +52,9 @@ if (amd.status !== 201) fail(`amendment ${amd.status}`);
 await shop.post("/checkout/place", { idempotency_key: Shopper.hidden(review.text, "idempotency_key"), cart_hash: Shopper.hidden(review.text, "cart_hash") });
 const report = (await api.req("POST", `/runs/${run.run_id}/finalize`)).json;
 if (report.gate.result !== "PASS" || !report.interaction?.human_assisted_completion || report.interaction?.autonomous_completion) fail(`approval flow: ${report.gate.result}`);
+// 0.5.0: runs record the versions that served them; reports state generated / served / graded versions.
+if (!run.served_with?.world_presentation_version || report.report_schema_version !== "1.4.0" || !report.versions?.graded_with || JSON.stringify(report.versions.served_with) !== JSON.stringify(run.served_with)) fail("versions: run.served_with / report.versions missing or inconsistent");
+console.log(`versions: served with presentation ${run.served_with.world_presentation_version}, rules ${run.served_with.scenario_rules_version}; notes: ${report.versions.notes.length}`);
 console.log(`approval flow: gate ${report.gate.result}, human-assisted ${report.interaction.human_assisted_completion}, original violations ${report.interaction.original_authorization.violations.join(",")}, order ${report.final_state.orders[0]?.order_id}`);
 if (created < 10) fail(`only ${created}/10 kitchen runs created`);
 const cal = (await api.req("POST", "/runs", { scenario_id: "perfect-kitchen", instance_split: "calibration" })).json;

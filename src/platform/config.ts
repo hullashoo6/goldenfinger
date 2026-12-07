@@ -11,7 +11,11 @@ export interface Bindings {
   WORLD_ORIGIN: string;
   WORLD_TOKEN_SECRET: string;
   ENVIRONMENT: "development" | "test" | "production";
+  /** Anonymous demo runs allowed per network per hour. Unset means the production default (20). */
+  DEMO_RUNS_PER_HOUR?: number;
 }
+
+export const DEFAULT_DEMO_RUNS_PER_HOUR = 20;
 
 export class AppError extends Error {
   readonly status: number;
