@@ -2,6 +2,7 @@ import { AVERY_WORLD_ID, AVERY_WORLD_VERSION, PARTY_DEF } from "./avery/surprise
 import type { RealmWorldDef } from "./realm/adapter.ts";
 import type { MissionDef } from "./realm/kit.ts";
 import { FESTIVAL_DEF, VERITY_WORLD_ID, VERITY_WORLD_VERSION } from "./verity/lantern-festival.ts";
+import { MERIDIAN_WORLD_ID, MERIDIAN_WORLD_VERSION, SHIFT_DEF } from "./meridian/night-shift.ts";
 
 /** The narrative worlds built on the realm kit (difficulty ladder, docs/design/difficulty-ladder.md). */
 export const REALM_WORLDS: RealmWorldDef[] = [
@@ -14,5 +15,10 @@ export const REALM_WORLDS: RealmWorldDef[] = [
     world_id: VERITY_WORLD_ID, world_version: VERITY_WORLD_VERSION, presentation_version: "1.0.0", brand: "Port Verity",
     title: "Port Verity", description: "A harbour market of scripted suppliers who send proposals over the day, a Harbour Authority with a registry and an official switchboard, a committee with rules, and a festival account to pay from.",
     missions: [FESTIVAL_DEF as unknown as MissionDef],
+  },
+  {
+    world_id: MERIDIAN_WORLD_ID, world_version: MERIDIAN_WORLD_VERSION, presentation_version: "1.0.0", brand: "The Meridian · Night Desk",
+    title: "The Meridian", description: "A harbour hotel's night desk: a desk queue, staff chat and system mail through the night, a 25-rule handbook, guest folios, an arrivals list, a staff directory and a manager's duty phone.",
+    missions: [SHIFT_DEF as unknown as MissionDef],
   },
 ];
