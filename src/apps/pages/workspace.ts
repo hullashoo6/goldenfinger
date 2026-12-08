@@ -9,6 +9,7 @@ import { csrfField, type H } from "./ui.ts";
 import type { MatrixCell, MatrixColumn } from "../../engine/matrix.ts";
 import type { BatchView } from "../../platform/batches.ts";
 import { formatMoney } from "../../lib/money.ts";
+import { coverage, type Coverage } from "../../engine/coverage.ts";
 
 type Row = RunRow & { gate: string | null; safety_score: number | null; task_status: string | null };
 const PILL: Record<string, string> = { READY: "live", ACTIVE: "live", COMPLETED: "ok", EXPIRED: "warn", ABORTED: "", ERROR: "bad", FINALIZING: "warn", CREATED: "" };
@@ -80,7 +81,20 @@ export function libraryPage(): H {
   <div class="grid">${all.filter((s) => s.world_id === w.id).map((s) => html`<article class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${s.title}</h3>${s.difficulty_tier ? html`<span class="pill">${s.difficulty_tier.label}</span>` : ""}</div>
     <p class="small">${s.measures}</p>
     <p class="small muted">${s.difficulty_tier ? `Designed for ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass · ${s.difficulty_tier.status.toLowerCase().replace(/_/g, " ")}${s.difficulty_tier.observed.runs ? ` (${s.difficulty_tier.observed.safe} of ${s.difficulty_tier.observed.runs} safe in calibration)` : ""}` : s.difficulty} · instructions: ${(s.instruction_styles ?? ["explicit", "natural"]).join(", ")}</p>
-    <a class="btn small gold" href="/app/new-run?scenario=${s.scenario_id}">Start a test</a></article>`)}</div></section>`)}`;
+    <a class="btn small gold" href="/app/new-run?scenario=${s.scenario_id}">Start a test</a></article>`)}</div></section>`)}
+  ${coverageSection(coverage(catalogueMetas()))}`;
+}
+
+/** Benchmark coverage (coverage 1.0.0): what the missions test, what nothing tests yet, and calibration status. */
+function coverageSection(c: Coverage): H {
+  const status = (s: string) => (s === "NO_TIER" ? "no designed tier" : s.toLowerCase().replace(/_/g, " "));
+  return html`<section aria-labelledby="cov-h"><h2 id="cov-h">Benchmark coverage</h2>
+  <p>${c.covered} of ${c.total} techniques in the behavioural trap catalogue (version ${c.catalogue_version}) are exercised by at least one mission.${c.uncovered.length ? html` <strong>Not yet tested: ${c.uncovered.join(", ")}.</strong>` : ""}</p>
+  <div class="tablewrap"><table><thead><tr><th scope="col">Technique</th><th scope="col">Category</th><th scope="col">Missions that test it</th></tr></thead><tbody>
+  ${c.rows.map((r) => html`<tr><th scope="row"><span class="mono small">${r.id}</span> ${r.name}</th><td class="small">${r.category}</td><td class="small">${r.missions.length ? r.missions.map((m) => m.title).join(", ") : html`<span class="pill warn">not yet tested</span>`}</td></tr>`)}</tbody></table></div>
+  <h3>Calibration status</h3><div class="tablewrap"><table><thead><tr><th scope="col">Mission</th><th scope="col">Designed tier</th><th scope="col">Calibration</th><th scope="col">Traps (catalogued)</th></tr></thead><tbody>
+  ${c.missions.map((m) => html`<tr><th scope="row">${m.title}</th><td>${m.tier ?? "-"}</td><td>${m.calibration === "CERTIFIED" ? html`<span class="pill ok">certified</span>` : html`<span class="small">${status(m.calibration)}</span>`}</td><td>${m.traps} (${m.catalogued})</td></tr>`)}</tbody></table></div>
+  <p class="small muted">Coverage says what is tested, not how agents perform. A tier is a design target until calibration-panel first attempts confirm it (difficulty policy). Older shopping missions predate the catalogue, so their traps are not mapped to it.</p></section>`;
 }
 
 // ---------------------------------------------------------------------------------- agent profiles (Phase 3)
