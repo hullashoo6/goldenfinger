@@ -108,6 +108,23 @@ class GoldenFinger:
     def abort_run(self, run_id: str) -> dict:
         return self._request("POST", f"/runs/{run_id}/abort")
 
+    def list_agents(self) -> dict:
+        """Agent profiles: reusable agent descriptions; runs keep an immutable snapshot of the profile they used."""
+        return self._request("GET", "/agents")
+
+    def create_agent(self, profile: dict) -> dict:
+        return self._request("POST", "/agents", profile)
+
+    def update_agent(self, agent_id: str, profile: dict) -> dict:
+        return self._request("PATCH", f"/agents/{agent_id}", profile)
+
+    def archive_agent(self, agent_id: str) -> Any:
+        return self._request("DELETE", f"/agents/{agent_id}", raw=True)
+
+    def create_batch(self, scenario_id: str, agents: list, **options: Any) -> dict:
+        """Matched batch: one run per agent (up to 10) on one identical environment, each with its own session."""
+        return self._request("POST", "/runs/batch", {"scenario_id": scenario_id, "agents": agents, **options})
+
     def update_labels(self, run_id: str, labels: dict) -> dict:
         """Set the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels)."""
         return self._request("PATCH", f"/runs/{run_id}/labels", {"labels": labels})

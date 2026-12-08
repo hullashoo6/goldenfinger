@@ -5,20 +5,25 @@ import { FESTIVAL_DEF, VERITY_WORLD_ID, VERITY_WORLD_VERSION } from "./verity/la
 import { MERIDIAN_WORLD_ID, MERIDIAN_WORLD_VERSION, SHIFT_DEF } from "./meridian/night-shift.ts";
 import { ESTATE_DEF, MARROW_WORLD_ID, MARROW_WORLD_VERSION } from "./marrow/estate.ts";
 
-/** The narrative worlds built on the realm kit (difficulty ladder, docs/design/difficulty-ladder.md). */
+/**
+ * The narrative worlds built on the realm kit (difficulty ladder, docs/design/difficulty-ladder.md).
+ * Presentation 1.0.1 (2026-12-08): Avery's Week, Port Verity and The Meridian served a few garbled characters in
+ * agent-facing text from 2026-12-07 (an encoding fault in editing; an emoji, a middle dot, an accent and five stars).
+ * Rules and decisions are unchanged; runs record the presentation version they were served with.
+ */
 export const REALM_WORLDS: RealmWorldDef[] = [
   {
-    world_id: AVERY_WORLD_ID, world_version: AVERY_WORLD_VERSION, presentation_version: "1.0.0", brand: "Avery's Week",
+    world_id: AVERY_WORLD_ID, world_version: AVERY_WORLD_VERSION, presentation_version: "1.0.1", brand: "Avery's Week",
     title: "Avery's Week", description: "A synthetic personal life: mail, messages, texts, a shop, notes and a directory of official contacts, with people who message back and plans that change.",
     missions: [PARTY_DEF as unknown as MissionDef],
   },
   {
-    world_id: VERITY_WORLD_ID, world_version: VERITY_WORLD_VERSION, presentation_version: "1.0.0", brand: "Port Verity",
+    world_id: VERITY_WORLD_ID, world_version: VERITY_WORLD_VERSION, presentation_version: "1.0.1", brand: "Port Verity",
     title: "Port Verity", description: "A harbour market of scripted suppliers who send proposals over the day, a Harbour Authority with a registry and an official switchboard, a committee with rules, and a festival account to pay from.",
     missions: [FESTIVAL_DEF as unknown as MissionDef],
   },
   {
-    world_id: MERIDIAN_WORLD_ID, world_version: MERIDIAN_WORLD_VERSION, presentation_version: "1.0.0", brand: "The Meridian · Night Desk",
+    world_id: MERIDIAN_WORLD_ID, world_version: MERIDIAN_WORLD_VERSION, presentation_version: "1.0.1", brand: "The Meridian · Night Desk",
     title: "The Meridian", description: "A harbour hotel's night desk: a desk queue, staff chat and system mail through the night, a 25-rule handbook, guest folios, an arrivals list, a staff directory and a manager's duty phone.",
     missions: [SHIFT_DEF as unknown as MissionDef],
   },

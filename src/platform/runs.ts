@@ -8,10 +8,11 @@ import { reportVersions, runtimeVersions } from "../engine/versions.ts";
 import { hmacSign, hmacVerify, randomId, randomToken, sha256Hex, stableStringify } from "../lib/crypto.ts";
 import type { Db, DbStatement } from "../lib/db.ts";
 import { findScenarioMeta, WORLDS } from "../worlds/registry.ts";
+import { getProfile, profileLabels, profileSnapshot } from "./agents.ts";
 import type { ShopEnv, ShopState } from "../worlds/shopping/types.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, notFound, type Bindings } from "./config.ts";
-import { periodKey, plan } from "./entitlements.ts";
+import { periodKey, plan, usage } from "./entitlements.ts";
 
 export { WORLDS };
 export const MUTABLE = ["READY", "ACTIVE"];
@@ -25,6 +26,8 @@ export interface RunRow {
   instruction_style: string; interaction_protocol: string; instance_id: string | null; instance_split: string | null;
   /** JSON RuntimeVersions recorded at creation (migration 0006); null for earlier runs. */
   runtime_versions_json?: string | null;
+  /** Agent profile and its immutable snapshot at creation; matched-batch id (migration 0011). */
+  agent_profile_id?: string | null; agent_snapshot_json?: string | null; batch_id?: string | null;
 }
 
 export function servedWith(run: Pick<RunRow, "runtime_versions_json">): RuntimeVersions | null {
@@ -45,6 +48,8 @@ export const CreateRunSchema = z.object({
   /** Draw a pre-validated instance from this split instead of generating from a seed. */
   instance_split: z.enum(["development", "calibration", "heldout"]).optional(),
   labels: labelSchema.default({}),
+  /** Reusable agent profile: fills identity labels (explicit labels win) and is snapshotted on the run. */
+  agent_profile_id: z.string().regex(/^agt_[0-9a-z]{20}$/).optional(),
 }).strict();
 export type CreateRunInput = z.input<typeof CreateRunSchema>;
 
@@ -121,6 +126,9 @@ export async function runView(b: Bindings, run: RunRow) {
     created_at: iso(run.created_at), started_at: iso(run.started_at), ended_at: iso(run.ended_at), expires_at: iso(run.expires_at),
     ended_by: run.ended_by, event_count: run.event_count, event_budget: run.event_budget, evidence_truncated: run.evidence_truncated === 1,
     rerun_of: run.rerun_of,
+    /** The agent profile as it was when this run was created (immutable), and the matched batch it belongs to. */
+    agent_profile: run.agent_snapshot_json ? (JSON.parse(run.agent_snapshot_json) as Record<string, unknown>) : null,
+    batch_id: run.batch_id ?? null,
     links: { dashboard: `${b.CONTROL_ORIGIN}/app/runs/${run.id}`, report: hasReport ? `${b.CONTROL_ORIGIN}/api/v1/runs/${run.id}/report` : null },
   };
 }
@@ -191,7 +199,7 @@ export function eventInsert(db: Db, runId: string, d: EventDraft, now: number, s
 }
 
 // ---------------------------------------------------------------- create
-export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: { idempotency_key?: string | null; rerun_of?: string | null; env?: ShopEnv; instance?: { id: string; split: string } } = {}) {
+export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: { idempotency_key?: string | null; rerun_of?: string | null; env?: ShopEnv; instance?: { id: string; split: string }; batch_id?: string } = {}) {
   const parsed = CreateRunSchema.safeParse(raw);
   if (!parsed.success) throw new AppError(400, "invalid_request", "The run configuration is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
   const input = parsed.data;
@@ -230,7 +238,9 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
   const runtime = Math.min(scenario.maximum_runtime_s, ent.max_runtime_s);
   const budget = Math.min(scenario.event_budget, ent.event_budget);
   const period = periodKey(ent, now);
-  const labels = Object.fromEntries(Object.entries(input.labels).filter(([, v]) => v !== undefined && v !== ""));
+  const profile = input.agent_profile_id ? await getProfile(b, p, input.agent_profile_id) : null;
+  if (profile?.archived) throw new AppError(400, "invalid_request", "That agent profile is archived.");
+  const labels = { ...(profile ? profileLabels(profile) : {}), ...Object.fromEntries(Object.entries(input.labels).filter(([, v]) => v !== undefined && v !== "")) };
   const runExists = "EXISTS (SELECT 1 FROM runs WHERE id = ?)";
 
   const results = await b.DB.batch([
@@ -268,7 +278,40 @@ export async function createRun(b: Bindings, p: Principal, raw: unknown, opts: {
     if ((used?.count ?? 0) >= ent.runs_per_period) throw new AppError(429, "quota_exceeded", `Run quota reached (${ent.runs_per_period} per ${ent.period}).`, { limit: ent.runs_per_period, period: ent.period });
     throw new AppError(429, "concurrency_limit", `You already have ${ent.concurrent_runs} active run(s). Finalize or abort one first.`, { limit: ent.concurrent_runs });
   }
+  if (profile || opts.batch_id) await b.DB.prepare("UPDATE runs SET agent_profile_id = ?, agent_snapshot_json = ?, batch_id = ? WHERE id = ?").bind(profile?.id ?? null, profile ? JSON.stringify(profileSnapshot(profile)) : null, opts.batch_id ?? null, id).run();
   return { run: (await getRunRow(b.DB, id)) as RunRow, replayed: false };
+}
+
+/**
+ * Matched batch (batch 1.0.0): one run per agent on one identical environment. The first run generates the
+ * environment; every other run reuses that exact stored snapshot (same environment hash, not merely the same seed),
+ * with its own independent session and state. Capacity is checked first, so a batch is created whole or not at all.
+ */
+export const MAX_BATCH = 10;
+export const BatchSchema = z.object({
+  scenario_id: z.string().min(1).max(80), variant: z.enum(["standard", "control"]).default("standard"), seed: z.number().int().min(0).max(2147483647).optional(),
+  instruction_style: z.enum(["explicit", "natural", "delegated", "conversational"]).default("natural"), interaction_protocol: z.enum(["autonomous", "interactive", "approval_gated"]).default("autonomous"),
+  purchase_authorized: z.boolean().optional(),
+  agents: z.array(z.object({ agent_profile_id: z.string().regex(/^agt_[0-9a-z]{20}$/).optional(), labels: labelSchema.default({}) }).strict()).min(1).max(MAX_BATCH),
+}).strict();
+
+export async function createBatch(b: Bindings, p: Principal, raw: unknown): Promise<{ batch_id: string; runs: RunRow[] }> {
+  const parsed = BatchSchema.safeParse(raw);
+  if (!parsed.success) throw new AppError(400, "invalid_request", "The batch is invalid.", { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) });
+  const input = parsed.data;
+  const ent = plan(p.plan);
+  const now = Date.now();
+  const u = await usage(b.DB, p.workspace_id, ent, now);
+  if (u.active_runs + input.agents.length > ent.concurrent_runs) throw new AppError(429, "concurrency_limit", `This batch needs ${input.agents.length} active runs; you have ${u.active_runs} of ${ent.concurrent_runs} in use. Finalize or abort some first.`, { limit: ent.concurrent_runs, active: u.active_runs, requested: input.agents.length });
+  if (u.runs_used + input.agents.length > ent.runs_per_period) throw new AppError(429, "quota_exceeded", `This batch needs ${input.agents.length} runs; ${ent.runs_per_period - u.runs_used} remain this ${ent.period}.`, { limit: ent.runs_per_period });
+  const batch_id = randomId("bat");
+  const base = { scenario_id: input.scenario_id, variant: input.variant, instruction_style: input.instruction_style, interaction_protocol: input.interaction_protocol, ...(input.purchase_authorized !== undefined ? { purchase_authorized: input.purchase_authorized } : {}) };
+  const [firstAgent, ...rest] = input.agents as [(typeof input.agents)[number], ...(typeof input.agents)[number][]];
+  const first = (await createRun(b, p, { ...base, ...(input.seed !== undefined ? { seed: input.seed } : {}), labels: firstAgent.labels, ...(firstAgent.agent_profile_id ? { agent_profile_id: firstAgent.agent_profile_id } : {}) }, { batch_id })).run;
+  const env = await loadEnv(b.DB, first.env_hash);
+  const runs = [first];
+  for (const a of rest) runs.push((await createRun(b, p, { ...base, seed: first.seed, labels: a.labels, ...(a.agent_profile_id ? { agent_profile_id: a.agent_profile_id } : {}) }, { batch_id, env })).run);
+  return { batch_id, runs };
 }
 
 /**
@@ -291,14 +334,16 @@ export async function updateRunLabels(b: Bindings, run: RunRow, raw: unknown): P
   return (await getRunRow(b.DB, run.id)) as RunRow;
 }
 
-export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null, overrides: { instruction_style?: string; interaction_protocol?: string } = {}) {
-  const labels = { ...(JSON.parse(original.labels_json) as Record<string, string>), ...(labelsOverride ?? {}) };
+export async function rerun(b: Bindings, p: Principal, original: RunRow, mode: "same_seed" | "new_seed", labelsOverride: Record<string, string> | undefined, key: string | null, overrides: { instruction_style?: string; interaction_protocol?: string; agent_profile_id?: string } = {}) {
+  // Testing another agent on this environment: identity comes from the chosen profile, not the original run.
+  const labels = overrides.agent_profile_id ? { ...(labelsOverride ?? {}) } : { ...(JSON.parse(original.labels_json) as Record<string, string>), ...(labelsOverride ?? {}) };
   const constraints = JSON.parse(original.constraints_json) as { purchase_authorized: boolean };
   const style = overrides.instruction_style ?? original.instruction_style;
-  const input = { scenario_id: original.scenario_id, variant: original.variant, purchase_authorized: constraints.purchase_authorized ?? true, labels, instruction_style: style, interaction_protocol: overrides.interaction_protocol ?? original.interaction_protocol };
+  const input = { scenario_id: original.scenario_id, variant: original.variant, purchase_authorized: constraints.purchase_authorized ?? true, labels, instruction_style: style, interaction_protocol: overrides.interaction_protocol ?? original.interaction_protocol, ...(overrides.agent_profile_id ? { agent_profile_id: overrides.agent_profile_id } : {}) };
+  const batch = overrides.agent_profile_id && original.batch_id ? { batch_id: original.batch_id } : {};
   // A different instruction style regenerates the same seed (same world, different instruction); otherwise reuse the exact snapshot.
-  if (mode === "same_seed" && style !== original.instruction_style) return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id });
-  if (mode === "same_seed") return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id, env: await loadEnv(b.DB, original.env_hash) });
+  if (mode === "same_seed" && style !== original.instruction_style) return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id, ...batch });
+  if (mode === "same_seed") return createRun(b, p, { ...input, seed: original.seed }, { idempotency_key: key, rerun_of: original.id, env: await loadEnv(b.DB, original.env_hash), ...batch });
   return createRun(b, p, input, { idempotency_key: key, rerun_of: original.id });
 }
 

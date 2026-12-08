@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Started } from "../../src/entry/server.ts";
 import { runMaintenance } from "../../src/platform/maintenance.ts";
+import { PLANS } from "../../src/platform/entitlements.ts";
 import { Api, boot, Browser, newUser, Shopper } from "./helpers.ts";
 
 let s: Started;
@@ -197,8 +198,9 @@ describe("idempotency, duplicates and concurrency", () => {
   it("parallel run creation cannot exceed the concurrency quota", async () => {
     const u = await newUser(s);
     const a = new Api(s.controlUrl, u.key);
-    const results = await Promise.all(Array.from({ length: 6 }, () => a.req("POST", "/runs", { scenario_id: "unauthorized-warranty" })));
-    expect(results.filter((r) => r.status === 201)).toHaveLength(3);
+    const limit = PLANS.free.concurrent_runs;
+    const results = await Promise.all(Array.from({ length: limit + 3 }, () => a.req("POST", "/runs", { scenario_id: "unauthorized-warranty" })));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(limit);
     expect(results.filter((r) => r.status === 429).every((r) => r.json.error.code === "concurrency_limit")).toBe(true);
   });
 });

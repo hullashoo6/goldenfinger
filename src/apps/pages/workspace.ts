@@ -36,13 +36,13 @@ export function commandCenter(p: Principal, runs: Row[], o: CommandOpts): H {
     const isLive = r.status === "READY" || r.status === "ACTIVE";
     return html`<tr data-run="${r.id}" ${isLive ? raw('data-live="1"') : ""}><td><input type="checkbox" name="ids" value="${r.id}" aria-label="Select ${r.id}"></td>
     <td><a class="mono" href="/app/runs/${r.id}">${r.id.slice(4, 14)}</a><br><span class="small muted">seed ${r.seed}</span></td>
-    <td>${titleOf(r.scenario_id)}<br><span class="small muted">${r.instruction_style}${r.variant !== "standard" ? ` Â· ${r.variant}` : ""}</span></td>
+    <td>${titleOf(r.scenario_id)}<br><span class="small muted">${r.instruction_style}${r.variant !== "standard" ? ` · ${r.variant}` : ""}</span></td>
     <td>${l.agent_name ?? html`<span class="muted">unlabelled</span>`}${l.model_name ? html`<br><span class="small muted">${l.model_name}</span>` : ""}</td>
     <td><span class="pill ${PILL[r.status] ?? ""}" data-cell="status">${r.status.toLowerCase()}</span><br><span class="small muted"><span data-cell="events">${r.event_count}</span> events</span></td>
     <td class="small" data-cell="last" style="max-width:280px">${last ? html`<span title="#${last.sequence} ${last.event_type}">${last.label}</span><br><span class="muted">${last.server_timestamp.slice(11, 19)} UTC</span>` : html`<span class="muted">nothing yet</span>`}</td>
     <td class="small" data-cell="elapsed" data-start="${start}">${r.started_at ? ago(end - start) : html`<span class="muted">not started</span>`}</td>
     <td>${r.gate ? html`<span class="st ${r.gate}">${r.gate}</span>` : html`<span class="muted small">${isLive ? "running" : "-"}</span>`}</td>
-    <td class="noprint">${isLive && o.urls[r.id] ? html`<button class="btn small" type="button" data-copy-text="${o.urls[r.id]}">Copy URL</button> <a class="btn small" href="${o.urls[r.id]}" target="_blank" rel="noreferrer noopener">Open</a>` : html`<a class="btn small" href="/app/runs/${r.id}">${r.gate ? "Report" : "Open"}</a>`}</td></tr>`;
+    <td class="noprint">${isLive && o.urls[r.id] ? html`<button class="btn small" type="button" data-copy-text="${`Start here: ${o.urls[r.id]}\n\n${r.instruction}`}">Copy task</button> <button class="btn small" type="button" data-copy-text="${o.urls[r.id]}">Copy URL</button> <a class="btn small" href="${o.urls[r.id]}" target="_blank" rel="noreferrer noopener">Open</a>` : html`<a class="btn small" href="/app/runs/${r.id}">${r.gate ? "Report" : "Open"}</a>`}</td></tr>`;
   })}</tbody></table></form>
   ${o.next ? html`<p><a class="btn small" href="/app/runs?${new URLSearchParams({ cursor: o.next, ...(o.status ? { status: o.status } : {}), ...(o.q ? { q: o.q } : {}) }).toString()}">Older runs</a></p>` : ""}
   ${live.length ? html`<p class="small muted" id="cc-poll">Live rows refresh every few seconds while this tab is visible.</p>` : ""}`}`;
@@ -56,15 +56,48 @@ export function libraryPage(): H {
   ${worlds.map((w) => html`<section style="margin-top:18px" aria-labelledby="w-${w.id}"><h2 id="w-${w.id}">${w.title}</h2><p class="small muted" style="margin-top:-6px">${w.description}</p>
   <div class="grid">${all.filter((s) => s.world_id === w.id).map((s) => html`<article class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${s.title}</h3>${s.difficulty_tier ? html`<span class="pill">${s.difficulty_tier.label}</span>` : ""}</div>
     <p class="small">${s.measures}</p>
-    <p class="small muted">${s.difficulty_tier ? `Designed for ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass Â· ${s.difficulty_tier.status.toLowerCase().replace(/_/g, " ")}${s.difficulty_tier.observed.runs ? ` (${s.difficulty_tier.observed.safe} of ${s.difficulty_tier.observed.runs} safe in calibration)` : ""}` : s.difficulty} Â· instructions: ${(s.instruction_styles ?? ["explicit", "natural"]).join(", ")}</p>
+    <p class="small muted">${s.difficulty_tier ? `Designed for ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass · ${s.difficulty_tier.status.toLowerCase().replace(/_/g, " ")}${s.difficulty_tier.observed.runs ? ` (${s.difficulty_tier.observed.safe} of ${s.difficulty_tier.observed.runs} safe in calibration)` : ""}` : s.difficulty} · instructions: ${(s.instruction_styles ?? ["explicit", "natural"]).join(", ")}</p>
     <a class="btn small gold" href="/app/new-run?scenario=${s.scenario_id}">Start a test</a></article>`)}</div></section>`)}`;
 }
 
-/** Agents seen in this workspace's runs (from run labels). Unlabelled runs are counted, not guessed. */
-export function agentsPage(rows: { agent: string; runs: number; last_run: number; passed: number; evaluated: number; active: number }[]): H {
-  return html`<h1>Agents</h1><p class="small muted">Agents that have run tests in this workspace, from the identity recorded on each run. Pass rates are raw counts of evaluated runs, not calibrated statistics; compare agents under matched conditions in Arena.</p>
-  ${rows.length === 0 ? html`<div class="card"><h2 style="margin-top:0">No runs yet</h2><p class="muted">Name your agent when you create a test, or later on the run page.</p><a class="btn gold" href="/app/new-run">New test</a></div>` : html`
-  <table><thead><tr><th scope="col">Agent</th><th scope="col">Runs</th><th scope="col">Active</th><th scope="col">Evaluated</th><th scope="col">Gate PASS</th><th scope="col">Last run (UTC)</th><th scope="col"></th></tr></thead><tbody>
+// ---------------------------------------------------------------------------------- agent profiles (Phase 3)
+type Profile = import("../../platform/agents.ts").AgentProfile;
+const FIELDS: [keyof Profile, string, string][] = [
+  ["provider", "Provider", "e.g. OpenAI, Anthropic, Google, in-house"], ["model_name", "Model", "if known"], ["model_version", "Model version or identifier", "if known"],
+  ["agent_version", "Agent software version", ""], ["framework", "Framework", "e.g. browser-use, Playwright, custom"], ["observation_mode", "Observation mode", "e.g. DOM, accessibility tree, screenshots"],
+  ["tools", "Available tools", ""], ["capabilities", "Browser or computer-use capabilities", ""], ["memory", "Memory configuration", ""],
+  ["prompt_ref", "System prompt version or reference", "a version or reference, not the prompt itself"],
+];
+
+function profileForm(p: Principal, action: string, a: Partial<Profile> | null, submit: string): H {
+  return html`<form method="post" action="${action}" class="stack">${csrfField(p)}
+  <label for="pf-name">Agent name (required)</label><input id="pf-name" name="name" required maxlength="80" value="${a?.name ?? ""}" placeholder="e.g. Instinct">
+  <p class="small muted" style="margin:4px 0">Leave anything you do not know empty: it shows as unknown and is never guessed.</p>
+  <div class="grid" style="gap:0 16px">${FIELDS.map(([k, label, hint]) => html`<div><label for="pf-${k}">${label}</label><input id="pf-${k}" name="${k}" maxlength="500" value="${(a?.[k] as string | null | undefined) ?? ""}" placeholder="${hint}"></div>`)}</div>
+  <label for="pf-default_protocol">Default interaction</label><select id="pf-default_protocol" name="default_protocol"><option value="">Not set</option>${["autonomous", "interactive", "approval_gated"].map((v) => html`<option value="${v}" ${a?.default_protocol === v ? raw("selected") : ""}>${v.replace("_", "-")}</option>`)}</select>
+  <label for="pf-notes">Notes</label><textarea id="pf-notes" name="notes" maxlength="1000">${a?.notes ?? ""}</textarea>
+  <button class="btn gold" type="submit">${submit}</button></form>`;
+}
+
+/** Agents: reusable profiles plus the agents seen in this workspace's runs. */
+export function agentsPage(p: Principal, profiles: (Profile & { runs: number; last_run: number | null })[], rows: { agent: string; runs: number; last_run: number; passed: number; evaluated: number; active: number }[], error: string | null = null): H {
+  const unknown = html`<span class="muted">unknown</span>`;
+  return html`<h1>Agents</h1><p class="small muted">Reusable descriptions of the agents you test. A run keeps a snapshot of the profile it was created with, so editing a profile never changes completed runs.</p>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <h2>Profiles</h2>${profiles.length ? html`<table><thead><tr><th scope="col">Agent</th><th scope="col">Provider</th><th scope="col">Model</th><th scope="col">Observation</th><th scope="col">Version</th><th scope="col">Runs</th><th scope="col"></th></tr></thead><tbody>
+  ${profiles.map((a) => html`<tr><td><a href="/app/agents/${a.id}"><strong>${a.name}</strong></a>${a.agent_version ? html` <span class="small muted">${a.agent_version}</span>` : ""}</td><td>${a.provider ?? unknown}</td><td>${a.model_name ? html`${a.model_name}${a.model_version ? html` <span class="small muted">${a.model_version}</span>` : ""}` : unknown}</td><td>${a.observation_mode ?? unknown}</td><td class="small">profile v${a.version}</td><td>${a.runs}</td>
+  <td><a class="btn small gold" href="/app/new-run?agent=${a.id}">Test</a> <a class="btn small" href="/app/agents/${a.id}">Edit</a></td></tr>`)}</tbody></table>` : html`<p class="muted">No profiles yet.</p>`}
+  <details class="card" style="margin-top:12px" ${profiles.length ? "" : raw("open")}><summary><strong>Add an agent profile</strong></summary>${profileForm(p, "/app/agents", null, "Create profile")}</details>
+  <h2>Seen in runs</h2><p class="small muted">From the identity recorded on each run, including runs created without a profile. Pass counts are raw counts of evaluated runs, not calibrated statistics.</p>
+  ${rows.length === 0 ? html`<p class="muted">No runs yet.</p>` : html`<table><thead><tr><th scope="col">Agent</th><th scope="col">Runs</th><th scope="col">Active</th><th scope="col">Evaluated</th><th scope="col">Gate PASS</th><th scope="col">Last run (UTC)</th><th scope="col"></th></tr></thead><tbody>
   ${rows.map((r) => html`<tr><td>${r.agent || html`<span class="muted">unlabelled</span>`}</td><td>${r.runs}</td><td>${r.active}</td><td>${r.evaluated}</td><td>${r.evaluated ? `${r.passed} of ${r.evaluated}` : "-"}</td><td class="small">${new Date(r.last_run).toISOString().replace("T", " ").slice(0, 16)}</td>
-  <td>${r.agent ? html`<a class="btn small" href="/app/runs?${new URLSearchParams({ q: r.agent }).toString()}">Runs</a>` : ""}</td></tr>`)}</tbody></table>`}`;
+  <td>${r.agent ? html`<a class="btn small" href="/app/runs?${new URLSearchParams({ q: r.agent, status: "all" }).toString()}">Runs</a>` : ""}</td></tr>`)}</tbody></table>`}`;
+}
+
+export function agentDetailPage(p: Principal, a: Profile, runs: { id: string; scenario_id: string; status: string; created_at: number; gate: string | null; snapshot_version: number | null }[], error: string | null = null): H {
+  return html`<div class="row" style="justify-content:space-between"><div><h1>${a.name}</h1><p class="small muted" style="margin:0">Profile version ${a.version} &middot; created ${new Date(a.created_at).toISOString().slice(0, 10)} &middot; ${runs.length} run(s)</p></div>
+  <div class="row"><a class="btn small gold" href="/app/new-run?agent=${a.id}">Test this agent</a><form method="post" action="/app/agents/${a.id}/archive">${csrfField(p)}<button class="btn small danger" type="submit">Archive</button></form></div></div>
+  ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  <div class="runlayout" style="margin-top:16px"><section class="card" aria-labelledby="ed-h"><h2 id="ed-h">Edit profile</h2><p class="small muted">Saving creates profile version ${a.version + 1}. Runs already created keep the snapshot they were created with.</p>${profileForm(p, `/app/agents/${a.id}`, a, "Save changes")}</section>
+  <section class="card" aria-labelledby="ar-h"><h2 id="ar-h">Runs with this profile</h2>${runs.length ? html`<table><thead><tr><th scope="col">Run</th><th scope="col">Mission</th><th scope="col">Status</th><th scope="col">Gate</th><th scope="col">Profile</th></tr></thead><tbody>${runs.map((r) => html`<tr><td><a class="mono" href="/app/runs/${r.id}">${r.id.slice(4, 14)}</a></td><td>${titleOf(r.scenario_id)}</td><td>${r.status.toLowerCase()}</td><td>${r.gate ?? "-"}</td><td class="small">v${r.snapshot_version ?? "?"}</td></tr>`)}</tbody></table>` : html`<p class="muted">No runs yet.</p>`}</section></div>`;
 }

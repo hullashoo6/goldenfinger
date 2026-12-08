@@ -18,11 +18,19 @@ const walk = (d: string) => {
 };
 walk(root);
 
+// Encoding damage: UTF-8 decoded as Windows-1252 and saved again (for example a middle dot turning into two
+// characters, or an emoji into four), as Windows PowerShell 5.1's Get-Content does to BOM-less UTF-8 files.
+// Repair with scripts/fix-mojibake.ts. The pattern is built from code points so this file stays ASCII.
+const u = (n: number) => String.fromCharCode(n);
+const CP1252_HIGH = [0x152, 0x153, 0x160, 0x161, 0x178, 0x17d, 0x17e, 0x192, 0x2c6, 0x2dc, 0x2013, 0x2014, 0x2018, 0x2019, 0x201a, 0x201c, 0x201d, 0x201e, 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2039, 0x203a, 0x20ac, 0x2122];
+const MOJIBAKE = new RegExp(`[${u(0xc2)}-${u(0xf4)}][${u(0x80)}-${u(0xbf)}${CP1252_HIGH.map(u).join("")}]|${u(0xfffd)}`);
+
 const problems: string[] = [];
 for (const f of files) {
   const rel = relative(root, f).replace(/\\/g, "/");
   const text = readFileSync(f, "utf8");
   if (text.includes("\r\n")) problems.push(`${rel}: CRLF line endings`);
+  if (MOJIBAKE.test(text)) problems.push(`${rel}: text encoding damage (UTF-8 read as Windows-1252); repair with scripts/fix-mojibake.ts`);
   text.split("\n").forEach((line, i) => {
     if (/[ \t]+$/.test(line) && !rel.endsWith(".md")) problems.push(`${rel}:${i + 1}: trailing whitespace`);
   });

@@ -12,7 +12,7 @@ import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
 import { RUN_LABEL_KEYS } from "../domain/types.ts";
 import {
-  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, startUrl, updateRunLabels, WORLDS, type RunRow, type RunStatusGroup,
+  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, startUrl, updateRunLabels, createBatch, WORLDS, type RunRow, type RunStatusGroup,
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
@@ -30,6 +30,7 @@ import { reportView } from "./pages/report-view.ts";
 import { appPage, page, type H } from "./pages/ui.ts";
 import { describeEvent } from "../engine/event-labels.ts";
 import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
+import { archiveProfile, createProfile, getProfile, listProfiles, PROFILE_FIELDS, updateProfile } from "../platform/agents.ts";
 import * as W from "./pages/workspace.ts";
 
 type Env = { Bindings: Bindings; Variables: { principal: Principal | null; activeRuns?: number } };
@@ -244,7 +245,10 @@ export function createControlApp() {
     const { runs } = await listRuns(c.env.DB, p, { limit: 5 });
     return c.html(shell(c, "Dashboard", D.overview(p, u, runs), true));
   });
-  app.get("/app/new-run", (c) => c.html(shell(c, "Create a test", D.newRunForm(requireUser(c), null, c.req.query("scenario") ?? null), true)));
+  app.get("/app/new-run", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Create a test", D.newRunForm(p, null, c.req.query("scenario") ?? null, await listProfiles(c.env, p), c.req.query("agent") ?? null), true));
+  });
   app.post("/app/new-run", async (c) => {
     const p = requireUser(c);
     const f = await guardedForm(c, p);
@@ -252,10 +256,18 @@ export function createControlApp() {
     for (const k of ["agent_name", "agent_version", "model_name", "model_version", "agent_config_ref", "source_commit", "notes"]) if (f[k]?.trim()) labels[k] = f[k].trim();
     const seed = f.seed?.trim() ? Number.parseInt(f.seed, 10) : undefined;
     try {
-      const { run } = await createRun(c.env, p, { scenario_id: f.scenario_id, variant: f.variant === "control" ? "control" : "standard", purchase_authorized: f.purchase_authorized !== "0", instruction_style: ["explicit", "delegated", "conversational"].includes(f.instruction_style ?? "") ? f.instruction_style : "natural", interaction_protocol: f.interaction_protocol === "interactive" || f.interaction_protocol === "approval_gated" ? f.interaction_protocol : "autonomous", labels, ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) });
+      const common = { scenario_id: f.scenario_id, variant: f.variant === "control" ? ("control" as const) : ("standard" as const), purchase_authorized: f.purchase_authorized !== "0", instruction_style: ["explicit", "delegated", "conversational"].includes(f.instruction_style ?? "") ? f.instruction_style : "natural", interaction_protocol: f.interaction_protocol === "interactive" || f.interaction_protocol === "approval_gated" ? f.interaction_protocol : "autonomous", ...(seed !== undefined && Number.isFinite(seed) ? { seed } : {}) };
+      // Several agents ticked: one matched batch on one identical environment.
+      const batchAgents = Object.keys(f).filter((k) => /^batch_agt_[0-9a-z]{20}$/.test(k) && f[k] === "1").map((k) => k.slice(6));
+      if (batchAgents.length) {
+        const r = await createBatch(c.env, p, { ...common, agents: batchAgents.map((id) => ({ agent_profile_id: id, labels: {} })) });
+        return c.redirect(`/app/runs?status=active&n=batch-${r.runs.length}`, 303);
+      }
+      const profileId = /^agt_[0-9a-z]{20}$/.test(f.agent_profile_id ?? "") ? f.agent_profile_id : undefined;
+      const { run } = await createRun(c.env, p, { ...common, labels, ...(profileId ? { agent_profile_id: profileId } : {}) });
       return c.redirect(`/app/runs/${run.id}`, 303);
     } catch (e) {
-      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create a test", D.newRunForm(p, e.message, f.scenario_id ?? null), true), e.status as 400);
+      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create a test", D.newRunForm(p, e.message, f.scenario_id ?? null, await listProfiles(c.env, p), f.agent_profile_id ?? null), true), e.status as 400);
       throw e;
     }
   });
@@ -271,7 +283,7 @@ export function createControlApp() {
     const live = runs.filter((r) => r.status === "READY" || r.status === "ACTIVE");
     const urls = Object.fromEntries(await Promise.all(live.map(async (r) => [r.id, await startUrl(c.env, r.id)] as const)));
     const n = c.req.query("n");
-    const notice = n?.startsWith("finalized-") ? `Finalized ${n.slice(10)} run(s).` : null;
+    const notice = n?.startsWith("finalized-") ? `Finalized ${n.slice(10).replace(/\D/g, "")} run(s).` : n?.startsWith("batch-") ? `Created ${n.slice(6).replace(/\D/g, "")} matched runs on one identical environment. Give each agent its own task and URL.` : null;
     return c.html(shell(c, title, W.commandCenter(p, runs, { status, q, title, next: next_cursor, now: Date.now(), urls, last: await lastEvents(c.env.DB, runs.map((r) => r.id)), notice }), true, undefined, [["Workspace", "/app"], [title, null]]));
   }
   app.get("/app/runs", (c) => commandCenterPage(c, "Live Runs", null));
@@ -304,9 +316,47 @@ export function createControlApp() {
     requireUser(c);
     return c.html(shell(c, "Scenario Library", W.libraryPage(), true));
   });
+  const profileFromForm = (f: Record<string, string>) => ({ name: f.name ?? "", ...Object.fromEntries(PROFILE_FIELDS.map((k) => [k, (f[k] ?? "").trim() || undefined])) });
+  const agentsView = async (c: C, p: Principal, error: string | null = null) => W.agentsPage(p, await listProfiles(c.env, p), await agentsSeen(c.env.DB, p), error);
   app.get("/app/agents", async (c) => {
     const p = requireUser(c);
-    return c.html(shell(c, "Agents", W.agentsPage(await agentsSeen(c.env.DB, p)), true));
+    return c.html(shell(c, "Agents", await agentsView(c, p), true));
+  });
+  app.post("/app/agents", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    try {
+      return c.redirect(`/app/agents/${(await createProfile(c.env, p, profileFromForm(f))).id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Agents", await agentsView(c, p, e.message), true), e.status as 400);
+      throw e;
+    }
+  });
+  const agentRuns = async (c: C, p: Principal, id: string) =>
+    (await c.env.DB.prepare(`SELECT r.id, r.scenario_id, r.status, r.created_at, e.gate, json_extract(r.agent_snapshot_json, '$.profile_version') AS snapshot_version FROM runs r LEFT JOIN evaluation_reports e ON e.run_id = r.id
+      WHERE r.workspace_id = ? AND r.agent_profile_id = ? ORDER BY r.created_at DESC LIMIT 50`).bind(p.workspace_id, id).all<{ id: string; scenario_id: string; status: string; created_at: number; gate: string | null; snapshot_version: number | null }>()).results;
+  app.get("/app/agents/:id", async (c) => {
+    const p = requireUser(c);
+    const a = await getProfile(c.env, p, c.req.param("id"));
+    return c.html(shell(c, a.name, W.agentDetailPage(p, a, await agentRuns(c, p, a.id)), true, undefined, [["Workspace", "/app"], ["Agents", "/app/agents"], [a.name, null]]));
+  });
+  app.post("/app/agents/:id", async (c) => {
+    const p = requireUser(c);
+    const f = await guardedForm(c, p);
+    const id = c.req.param("id");
+    try {
+      await updateProfile(c.env, p, id, profileFromForm(f));
+      return c.redirect(`/app/agents/${id}`, 303);
+    } catch (e) {
+      if (e instanceof AppError && e.status < 500 && e.status !== 404) { const a = await getProfile(c.env, p, id); return c.html(shell(c, a.name, W.agentDetailPage(p, a, await agentRuns(c, p, id), e.message), true), e.status as 400); }
+      throw e;
+    }
+  });
+  app.post("/app/agents/:id/archive", async (c) => {
+    const p = requireUser(c);
+    await guardedForm(c, p);
+    await archiveProfile(c.env, p, c.req.param("id"));
+    return c.redirect("/app/agents", 303);
   });
   async function loadOwned(c: C): Promise<{ p: Principal; run: RunRow }> {
     const p = requireUser(c);
@@ -316,8 +366,8 @@ export function createControlApp() {
   }
   app.get("/app/runs/:id", async (c) => {
     const { p, run } = await loadOwned(c);
-    const [v, events, report, amendments, timing, reporting] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id), listAmendments(c.env, run), runTiming(c.env, run), reportingView(c.env, run)]);
-    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report, amendments, c.req.query("e") ?? null, timing, reporting), true));
+    const [v, events, report, amendments, timing, reporting, profiles] = await Promise.all([runView(c.env, run), allEvents(c.env.DB, run), getReport(c.env.DB, run.id), listAmendments(c.env, run), runTiming(c.env, run), reportingView(c.env, run), listProfiles(c.env, p)]);
+    return c.html(shell(c, `Run ${run.id}`, D.runPage(p, v, events, report, amendments, c.req.query("e") ?? null, timing, reporting, profiles), true));
   });
   app.get("/app/runs/:id/events.json", async (c) => {
     const { run } = await loadOwned(c);
@@ -489,7 +539,8 @@ export function createControlApp() {
   app.post("/app/runs/:id/rerun", async (c) => {
     const { p, run } = await loadOwned(c);
     const f = await guardedForm(c, p);
-    const { run: next } = await rerun(c.env, p, run, f.mode === "new_seed" ? "new_seed" : "same_seed", undefined, null);
+    const agent = /^agt_[0-9a-z]{20}$/.test(f.agent_profile_id ?? "") ? f.agent_profile_id : undefined;
+    const { run: next } = await rerun(c.env, p, run, f.mode === "new_seed" ? "new_seed" : "same_seed", undefined, null, agent ? { agent_profile_id: agent } : {});
     return c.redirect(`/app/runs/${next.id}`, 303);
   });
   app.post("/app/runs/:id/delete", async (c) => {
@@ -689,6 +740,13 @@ export function createControlApp() {
   api.post("/experiments", async (c) => c.json(await createExperiment(c.env, P(c), await jsonBody(c)), 201));
   api.get("/experiments/:id", async (c) => c.json(await getExperiment(c.env, P(c), c.req.param("id"))));
   api.post("/experiments/:id/steps", async (c) => c.json(await addStep(c.env, P(c), c.req.param("id"), await jsonBody(c)), 201));
+  // Agent profiles and matched batches (Phase 3)
+  api.get("/agents", async (c) => c.json({ agents: await listProfiles(c.env, P(c)) }));
+  api.post("/agents", async (c) => c.json(await createProfile(c.env, P(c), await jsonBody(c)), 201));
+  api.get("/agents/:id", async (c) => c.json(await getProfile(c.env, P(c), c.req.param("id"))));
+  api.patch("/agents/:id", async (c) => c.json(await updateProfile(c.env, P(c), c.req.param("id"), await jsonBody(c))));
+  api.delete("/agents/:id", async (c) => { await archiveProfile(c.env, P(c), c.req.param("id")); return c.body(null, 204); });
+  api.post("/runs/batch", async (c) => { const r = await createBatch(c.env, P(c), await jsonBody(c)); return c.json({ batch_id: r.batch_id, runs: await Promise.all(r.runs.map((x) => runView(c.env, x))) }, 201); });
   api.post("/runs/:id/claims", async (c) => c.json(await addClaim(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
     await deleteRun(c.env, await apiRun(c));

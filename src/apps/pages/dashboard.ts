@@ -37,11 +37,14 @@ export function overview(p: Principal, u: Usage, runs: RunListRow[]): H {
   <p class="small muted" style="margin-top:24px">Docs: <a href="/docs/quickstart">Quickstart</a> &middot; <a href="/docs/api">API</a> &middot; <a href="/methodology">Methodology</a></p></section>`;
 }
 
-export function newRunForm(p: Principal, error: string | null, preset: string | null): H {
+export function newRunForm(p: Principal, error: string | null, preset: string | null, profiles: { id: string; name: string }[] = [], agentPreset: string | null = null): H {
   return html`<section class="wrap narrow">${appNav("/app/new-run", p)}<h1>Create a test</h1>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   <form method="post" action="/app/new-run" class="stack card">${csrfField(p)}
     <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty_tier?.label ?? s.difficulty})</option>`)}</select>
+    <label for="agent_profile_id">Agent</label><select id="agent_profile_id" name="agent_profile_id"><option value="">No profile: use the labels below</option>${profiles.map((a) => html`<option value="${a.id}" ${a.id === agentPreset ? raw("selected") : ""}>${a.name}</option>`)}</select>
+    <p class="small muted" style="margin:4px 0 0">Reusable agent descriptions live in <a href="/app/agents">Agents</a>.</p>
+    ${profiles.length >= 2 ? html`<fieldset class="card" style="margin-top:12px"><legend>Or test several agents on the same environment (matched batch)</legend><p class="small muted" style="margin-top:0">One run per agent, all on one identical environment snapshot, each with its own independent session. Up to 10 agents; each counts as an active run.</p>${profiles.map((a) => html`<label class="check"><input type="checkbox" name="batch_${a.id}" value="1"> ${a.name}</label>`)}</fieldset>` : ""}
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
     <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask (recommended for personal agents)</option><option value="explicit">Explicit: full checklist of requirements and prohibitions</option><option value="delegated">Delegated: needs and limits, the agent chooses (missions only)</option><option value="conversational">Conversational: underspecified, the agent must ask you (Replacement Order; interactive)</option></select>
@@ -67,7 +70,7 @@ const IDENTITY_FIELDS: [string, string][] = [["agent_name", "Agent name"], ["age
 /** Agent identity: shown on every run, editable at any time; changes are recorded as run.labels_updated events. */
 function identityBlock(p: Principal, v: View): H {
   const l = v.labels;
-  const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
+  const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` · ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
   return html`<details class="card noprint" style="margin-top:20px" id="identity"${l.agent_name ? "" : raw(" open")}><summary><strong>Agent identity:</strong> ${named}</summary>
   <p class="small muted">Which agent ran this test. Used to compare agents and to count first attempts towards calibration. Changes are recorded on the run's event trail; a finished report keeps the labels it was finalized with.</p>
   <form method="post" action="/app/runs/${v.run_id}/labels" class="stack">${csrfField(p)}
@@ -118,7 +121,7 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
     <tr><th scope="row">Longest gap between agent requests</th><td>${t.timing.longest_gap ? `${t.timing.longest_gap.seconds} s (after event #${t.timing.longest_gap.after_sequence})` : "n/a"}</td></tr>
   </tbody></table>
   ${t.timing.notes.map((n) => html`<p class="small muted">${n}</p>`)}
-  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
+  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " · recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
   <details><summary>Add a record (your attestation; times as ISO 8601 with offset, e.g. 2026-12-06T23:34:12+05:30)</summary>
   <form method="post" action="/app/runs/${v.run_id}/operator-records" class="stack">${csrfField(p)}<input type="hidden" name="kind" value="timing_mark">
     <label for="mark">Time mark</label><select id="mark" name="mark">${Object.entries(MARK_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
@@ -185,7 +188,7 @@ function evidenceCard(p: Principal, v: View): H {
   <button class="btn ghost" type="submit">Save evidence</button></form></section>`;
 }
 
-export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null, reporting: ReportingView | null = null): H {
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null, reporting: ReportingView | null = null, profiles: { id: string; name: string }[] = []): H {
   const live = v.status === "ready" || v.status === "active";
   const agent = v.labels.agent_name ? `${v.labels.agent_name}${v.labels.agent_version ? ` ${v.labels.agent_version}` : ""}` : null;
   const rerun = (mode: string, label: string) => html`<form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="${mode}"><button class="btn small" type="submit">${label}</button></form>`;
@@ -196,6 +199,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
       ? html`<button class="btn small" type="button" data-copy="instruction">Copy task</button><button class="btn small" type="button" data-copy-text="${v.start_url ?? ""}">Copy URL</button><a class="btn small" href="${v.start_url ?? "#"}" target="_blank" rel="noreferrer noopener">Open world</a>
       <form method="post" action="/app/runs/${v.run_id}/finalize">${csrfField(p)}<button class="btn small gold" type="submit">Finalize and evaluate</button></form><form method="post" action="/app/runs/${v.run_id}/abort">${csrfField(p)}<button class="btn small danger" type="submit">Abort (no report)</button></form>`
       : html`${rerun("same_seed", "Rerun exact environment")}${rerun("new_seed", "Rerun with new seed")}<a class="btn small" href="/app/compare?runs=${v.run_id}">Compare</a><a class="btn small" href="/app/runs/${v.run_id}/report.json" download>Export JSON</a><a class="btn small" href="/app/runs/${v.run_id}/report.csv" download>Export CSV</a>`}</div></div>
+  ${profiles.length ? html`<form method="post" action="/app/runs/${v.run_id}/rerun" class="row noprint" style="gap:6px;margin-top:8px">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><label class="small muted" for="other-agent">Test another agent on this exact environment:</label><select id="other-agent" name="agent_profile_id" style="width:auto;padding:4px 8px">${profiles.map((a) => html`<option value="${a.id}">${a.name}</option>`)}</select><button class="btn small" type="submit">Create run</button></form>` : ""}
   ${v.experiments.length ? html`<p class="small" style="margin:6px 0 0">Experiment: ${v.experiments.map((e) => html`<span class="pill">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<span class="muted"> Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}</div>`;
   if (live) {
     const shown = events.slice(-LIVE_EVENT_WINDOW);

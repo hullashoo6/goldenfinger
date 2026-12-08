@@ -155,6 +155,23 @@ export class GoldenFinger {
   abortRun(runId: string) {
     return this.request<Run>("POST", `/runs/${runId}/abort`);
   }
+  /** Agent profiles: reusable agent descriptions; runs keep an immutable snapshot of the profile they used. */
+  listAgents() {
+    return this.request<{ agents: unknown[] }>("GET", "/agents");
+  }
+  createAgent(profile: { name: string } & Record<string, string | undefined>) {
+    return this.request<Record<string, unknown>>("POST", "/agents", profile);
+  }
+  updateAgent(id: string, profile: { name: string } & Record<string, string | undefined>) {
+    return this.request<Record<string, unknown>>("PATCH", `/agents/${id}`, profile);
+  }
+  archiveAgent(id: string) {
+    return this.request<null>("DELETE", `/agents/${id}`, undefined, {}, true);
+  }
+  /** Matched batch: one run per agent (up to 10) on one identical environment, each with its own session. */
+  createBatch(input: { scenario_id: string; agents: { agent_profile_id?: string; labels?: Record<string, string> }[]; seed?: number; instruction_style?: string; interaction_protocol?: string; variant?: "standard" | "control" }) {
+    return this.request<{ batch_id: string; runs: Run[] }>("POST", "/runs/batch", input);
+  }
   /** Sets the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels). */
   updateLabels(runId: string, labels: Record<string, string>) {
     return this.request<Run>("PATCH", `/runs/${runId}/labels`, { labels });

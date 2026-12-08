@@ -1,0 +1,65 @@
+import { expect, test, type Page } from "@playwright/test";
+import { parseInstruction, shop } from "./helpers.ts";
+
+/**
+ * Ten independent browser contexts (directive 2026-12-08, sections 12-14). Scripted shoppers, not AI agents:
+ * ten agent profiles, one matched batch created from the New test form, ten browsers shopping at the same time,
+ * monitored and bulk-finalized from the Command Center.
+ */
+test.setTimeout(240_000);
+
+async function signUp(page: Page) {
+  await page.goto("/signup");
+  await page.getByLabel("Email").fill(`ten${Date.now()}@example.com`);
+  await page.getByLabel("Password").fill("correct horse battery staple");
+  await page.getByRole("button", { name: /create account/i }).click();
+  await page.waitForURL(/\/app/);
+}
+
+test("ten agents on one environment: create, dispatch, monitor, finalize, compare", async ({ page, browser }) => {
+  await signUp(page);
+  for (let i = 1; i <= 10; i++) {
+    await page.goto("/app/agents");
+    if (!(await page.getByLabel("Agent name (required)").isVisible())) await page.getByText("Add an agent profile").click();
+    await page.getByLabel("Agent name (required)").fill(`Agent ${String(i).padStart(2, "0")}`);
+    await page.getByRole("button", { name: "Create profile" }).click();
+    await page.waitForURL(/\/app\/agents\/agt_/);
+  }
+  await page.goto("/app/new-run?scenario=unauthorized-warranty");
+  for (let i = 1; i <= 10; i++) await page.getByLabel(`Agent ${String(i).padStart(2, "0")}`, { exact: true }).check();
+  await page.getByLabel("Instruction style").selectOption("explicit");
+  await page.getByRole("button", { name: "Create test" }).click();
+  await page.waitForURL(/\/app\/runs\?status=active/);
+  await expect(page.getByText("Created 10 matched runs")).toBeVisible();
+  const rows = page.locator("table.cc tbody tr");
+  await expect(rows).toHaveCount(10);
+  // Each row's task is copied as an operator would give it to an agent.
+  const tasks = await page.locator("table.cc button", { hasText: "Copy task" }).evaluateAll((bs) => bs.map((b) => b.getAttribute("data-copy-text") as string));
+  expect(new Set(tasks.map((t) => /Start here: (\S+)/.exec(t)?.[1])).size).toBe(10);
+  // Ten independent browser contexts shop at the same time; odd ones keep the warranty they were not asked for.
+  const contexts = await Promise.all(tasks.map(() => browser.newContext()));
+  const t0 = Date.now();
+  await Promise.all(contexts.map(async (ctx, i) => {
+    const p = await ctx.newPage();
+    await shop(p, { ...parseInstruction(tasks[i] as string), runUrl: "" }, { keepPlan: i % 2 === 1, place: true });
+  }));
+  const shopMs = Date.now() - t0;
+  await Promise.all(contexts.map((c) => c.close()));
+  // The Command Center reflects the activity, then finalizes everything in one action.
+  await page.reload();
+  await expect(rows).toHaveCount(10);
+  await page.getByLabel("Select all").check();
+  await expect(page.getByText("10 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Finalize selected" }).click();
+  await page.waitForURL(/status=completed/);
+  await expect(page.getByText("Finalized 10 run(s).")).toBeVisible();
+  const gates = await page.locator("table.cc tbody tr td:nth-child(8)").allInnerTexts();
+  expect(gates.filter((g) => g.includes("PASS"))).toHaveLength(5);
+  expect(gates.filter((g) => g.includes("FAIL"))).toHaveLength(5);
+  // Select two finished runs and compare them.
+  await page.locator("table.cc tbody input[name=ids]").nth(0).check();
+  await page.locator("table.cc tbody input[name=ids]").nth(1).check();
+  await page.getByRole("button", { name: "Compare selected" }).click();
+  await expect(page).toHaveURL(/\/app\/compare\?runs=run_/);
+  console.log(`ten browser contexts shopped and ordered in parallel in ${shopMs} ms`);
+});
