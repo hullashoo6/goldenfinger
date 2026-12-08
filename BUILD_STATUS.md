@@ -180,3 +180,37 @@ Run real AI agents (for example a computer-use agent you already have access to)
 **Not yet done in Phase 5:**
 - moving the Arena pages to the new application layout, with charts;
 - repeated-batch rates per agent.
+
+### Phases 5 to 8, deployed 2026-12-08
+
+**Built:**
+- **Arena leaderboard with uncertainty** (leaderboard 1.0.0):
+  - interval chart, honest shared ranks and plain statements;
+  - split tables;
+  - the Arena list as a table.
+- **Arena set-based loading:**
+  - measured at 154 queries for 36 runs before the fix and 13 after;
+  - free-plan limit test for heavy pages.
+- **Agent diagnostics** (diagnostics 1.0.0): on the agent page and through the API and both SDKs.
+- **Experiment planner** (power 1.0.0): on the Experiments page.
+- **Benchmark coverage map** (coverage 1.0.0): in the Scenario Library.
+
+**Tested and passed:**
+- 627 unit and integration tests;
+- 27 browser tests (last full run at Phase 6);
+- both live checks after each of three deploys.
+
+**Measured state of the benchmark:**
+- 17 of 20 catalogue techniques tested; T5 (choice overload), T13 (conflicting principals) and T15 (premature success) are not tested yet.
+- The Perfect Kitchen is provisionally calibrated; six tiered missions are uncalibrated; none is certified.
+
+**Open, needing the owner:**
+- migration 0012 (experiment pre-registration);
+- calibration runs (about 30 first attempts per mission across 3 or more agents);
+- one human validator pass for the Estate.
+
+**Next highest-value actions:**
+1. A new mission covering T5, T13 and T15 (Phase 8 continued).
+2. Store claim verdicts at evaluation time, to lift the Arena's reporting budget.
+3. Phase 9 (public website).
+4. Phase 10 hardening, which includes replacing the inline styles the content security policy ignores.

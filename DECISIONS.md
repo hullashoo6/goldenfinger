@@ -76,3 +76,11 @@ Format: decision, reason, trade-off. Newest last. Reversible engineering decisio
     *Trade-off:* the analysis must stay consistent with the authoritative report; unit tests compare it against independently computed expectations.
 
 30. **Charts are server-rendered SVG with text equivalents; no chart library** (2026-12-08). *Why:* no licence, bundle or CSP cost, it works without JavaScript and in print, and colour is never the only carrier of meaning. *Trade-off:* only simple chart forms (stacked bars) until a richer need is shown.
+
+31. **Every request stays within 45 D1 queries; heavy pages load set-based** (2026-12-08). *Why:* the Workers Free plan allows 50 D1 queries per invocation. Local SQLite has no such limit, so a per-row loop (the Arena: 154 queries for 36 runs) passes every local test and fails in production. `tests/integration/query-limits.test.ts` enforces the budget on a realistically large workspace using `Server-Timing` counts. *Trade-off:* work that needs per-run detail (claim verification) runs within a stated per-page budget, and the page says when it stopped. The proper fix is to store claim verdicts at evaluation time.
+
+32. **Leaderboard ranks: 1 plus the number of agents clearly better (95% intervals do not overlap)** (2026-12-08). *Why:* sequential tie-chaining gave a clearly worse agent the leader's rank. Non-overlap is conservative, and it is labelled a visual criterion, not a test. *Trade-off:* the ranks can be non-transitive in appearance (A =1, B =1, C 2) but are each individually justified.
+
+33. **Diagnostic strengths need a 95% lower bound of at least 80% over at least 5 decided exposures** (2026-12-08). *Why:* a strength is a claim about future behaviour, so it should rest on evidence, not on a run of luck. With Wilson intervals this needs about 16 consecutive resisted exposures. *Trade-off:* strengths appear late; the page explains the rule.
+
+34. **Pre-registration of experiments waits for migration 0012 and the owner's approval** (2026-12-08). *Why:* storing a hypothesis immutably needs a new column (arena benchmarks have no free field), and production schema changes are owner-approved. The planner ships without it, and its page says so.

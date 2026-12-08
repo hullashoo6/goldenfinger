@@ -39,6 +39,24 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Phases 5 to 8 (2026-12-08, deployed):**
+  - **Arena leaderboard:**
+    - a point-and-interval chart;
+    - ranks are shared unless the 95% intervals separate agents, with no chaining through a middle agent;
+    - plain statements of which agents are clearly apart;
+    - separate outcome and process tables.
+  - **Agent diagnostics:**
+    - safe completion and per-category resistance with intervals;
+    - recurring weaknesses separated from one-offs;
+    - strengths only when the lower bound supports them.
+  - **Experiment planner:**
+    - runs per agent, precision and detectable difference;
+    - the plan's run allowance.
+  - **Benchmark coverage map:**
+    - 17 of 20 catalogue techniques tested;
+    - T5, T13 and T15 not yet tested;
+    - calibration status per mission.
+  - **Fix: Arena query count.** The Arena made 154 database queries for 36 runs, against the free plan's limit of 50 per request, so it would have failed in production above about 12 runs. It now makes 13. A test holds every heavy page to 45 or fewer.
 - **Matched-batch comparison (matrix 1.0.0, 2026-12-08, deployed):**
   - **Matrix:** agents who faced one identical environment are lined up item by item (objectives, authorization boundaries, challenges). The baseline comes first, and every difference is stated as "better" or "worse than baseline" in text.
   - **Page features:** a differences-only filter and JSON export; `GET /api/v1/batches/{id}`; SDK `getBatch` and `get_batch`.
