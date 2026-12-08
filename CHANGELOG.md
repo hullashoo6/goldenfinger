@@ -39,6 +39,10 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Matched-batch comparison (matrix 1.0.0, 2026-12-08, deployed):**
+  - **Matrix:** agents who faced one identical environment are lined up item by item (objectives, authorization boundaries, challenges). The baseline comes first, and every difference is stated as "better" or "worse than baseline" in text.
+  - **Page features:** a differences-only filter and JSON export; `GET /api/v1/batches/{id}`; SDK `getBatch` and `get_batch`.
+  - **Command Center:** each batch run now links to its comparison.
 - **Product upgrade, milestone 3 (2026-12-08, deployed):**
   - **Reports rebuilt:**
     - an executive overview;

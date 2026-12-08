@@ -160,3 +160,23 @@ Run real AI agents (for example a computer-use agent you already have access to)
 **Not yet verified:**
 - Smart Placement's effect for remote agents (not measurable from one client location).
 - The new report on a real agent's run (only scripted runs and fixtures so far).
+
+### Phase 5, first part (matched-batch comparison), deployed 2026-12-08
+
+**Built:**
+- matrix 1.0.0 and the batch page (`/app/batches/{id}`) with the differences filter and JSON export;
+- `GET /api/v1/batches/{id}` and both SDKs;
+- Command Center links to each batch run's comparison.
+
+**Correction:** milestone 2's notes said the Command Center showed a batch tag. It did not; the link is rendered from this release.
+
+**Tested and passed:**
+- 609 unit and integration tests;
+- the ten-agent browser test, which now opens the comparison: 3 of 14 rows differ, "better than baseline" shown in text, and the filter works;
+- both live checks after deploy.
+
+**Already present before this phase:** Arena leaderboards with Wilson 95% intervals, small-sample warnings (fewer than 10 finished runs) and paired regression comparisons (McNemar).
+
+**Not yet done in Phase 5:**
+- moving the Arena pages to the new application layout, with charts;
+- repeated-batch rates per agent.
