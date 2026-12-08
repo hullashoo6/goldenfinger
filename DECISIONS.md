@@ -65,3 +65,14 @@ Format: decision, reason, trade-off. Newest last. Reversible engineering decisio
 26. **Agent profiles with immutable per-run snapshots; matched batches reuse one stored environment** (2026-12-08). *Why:* the directive's sections 11 and 27. A profile can change, but a completed run must keep the description it was tested under. Matched means the same environment snapshot (same hash), not merely the same seed. *Trade-off:* the snapshot duplicates a few hundred bytes per run.
 
 27. **Never edit the working tree while a deploy is running; edit files only with UTF-8-safe tools** (2026-12-08). *Why:* a deploy bundled a half-written file and failed. Separately, Windows PowerShell 5.1 `Get-Content` double-encoded non-ASCII text in seven files, which reached production. *Trade-off:* none; the policy lint now fails on encoding damage.
+
+28. **Server-Timing on every response; performance changes are measured, not assumed** (2026-12-08). *Why:* client timings from one location mixed network distance with server cost; the header separates them without any paid observability. *Trade-off:* on Workers the clock moves only on I/O, so CPU time is not visible there (documented in `docs/evidence/concurrency-2026-12-08.md`).
+
+29. **Report sections are derived at view time (analysis 1.0.0); possible causes are labelled hypotheses** (2026-12-08). *Why:*
+    - Stored reports are immutable, so the analysis can improve without rewriting history.
+    - GoldenFinger observes actions, not reasoning, so a cause can only be a hypothesis.
+    - Recommendations come from reviewed templates keyed to observed failure kinds, never from generated text or invented estimates.
+
+    *Trade-off:* the analysis must stay consistent with the authoritative report; unit tests compare it against independently computed expectations.
+
+30. **Charts are server-rendered SVG with text equivalents; no chart library** (2026-12-08). *Why:* no licence, bundle or CSP cost, it works without JavaScript and in print, and colour is never the only carrier of meaning. *Trade-off:* only simple chart forms (stacked bars) until a richer need is shown.

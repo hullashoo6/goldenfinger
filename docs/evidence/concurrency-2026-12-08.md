@@ -69,6 +69,8 @@ Timing (local Node server with SQLite): shopping and ordering 354 ms in parallel
 
 **Results:** 0 server errors, 0 rejections, 0 isolation problems.
 
+**Measurement limit:** on Cloudflare Workers the clock advances only during I/O, so `Server-Timing` measures time that includes waiting on D1 and other I/O. Pure CPU work shows as 0 ms; for example, the sample report reads `app;dur=0`. CPU time is visible only in Cloudflare's own analytics.
+
 **Interpretation:** the server-side work is fast: tens of milliseconds for pages and polls, and a few hundred for finalization and batch creation. Almost all the latency seen from this machine is network distance and connection setup between this client and Cloudflare; a static response from the same Worker took 0.8 to 5 s from here. Agents running in well-connected data centres will see far less. Smart Placement's effect cannot be measured from a single client location; its purpose is to shorten D1 round trips for agents far from the APAC database.
 
 **Next actions:**

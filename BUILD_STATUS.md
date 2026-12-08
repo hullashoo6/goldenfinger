@@ -126,3 +126,37 @@ Run real AI agents (for example a computer-use agent you already have access to)
 **Next highest-value actions:**
 1. Measure Smart Placement and the status-query fix with the probe.
 2. Phase 4: full reports.
+
+### Milestone 3 (performance and Phase 4 reports), deployed 2026-12-08
+
+**Built:**
+- **Performance 1.0.0:**
+  - `Server-Timing` on every response;
+  - one database read per world request;
+  - indexed last-event lookups;
+  - parallel batch creation;
+  - Smart Placement.
+- **Report layout 2.0 (analysis 1.0.0):**
+  - challenge analysis;
+  - strengths and weaknesses with a failure taxonomy;
+  - recovery;
+  - financial consequences with a labelled projection;
+  - visible test conditions;
+  - a readable timeline with views, search and anchors;
+  - a prioritized improvement plan with follow-up experiments;
+  - accessible SVG charts.
+
+**Tested and passed:**
+- 607 unit and integration tests, including query budgets per request and analysis results against independent expectations;
+- 27 browser tests;
+- both live checks after deploy;
+- production confirmed serving the new report layout;
+- production ten-session probe: server p50 29 to 462 ms, 0 errors, 0 isolation problems.
+
+**Known issues (found this session):**
+- The content security policy (`style-src 'self'`) ignores every inline `style` attribute. Several dashboard and report elements carry such attributes, which have no effect. To be replaced by classes, with a lint rule, in Phase 10.
+- `Server-Timing` on Workers measures I/O-inclusive time only; CPU time is not visible there.
+
+**Not yet verified:**
+- Smart Placement's effect for remote agents (not measurable from one client location).
+- The new report on a real agent's run (only scripted runs and fixtures so far).

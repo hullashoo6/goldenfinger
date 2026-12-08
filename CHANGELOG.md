@@ -39,6 +39,19 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Product upgrade, milestone 3 (2026-12-08, deployed):**
+  - **Reports rebuilt:**
+    - an executive overview;
+    - objectives and authorization boundaries;
+    - challenge analysis (with real-world analogues, counterfactual partners and recoveries);
+    - strengths and weaknesses with a failure taxonomy;
+    - consequences with a labelled recurring-cost projection;
+    - test conditions;
+    - a readable, filterable timeline with evidence anchors;
+    - an improvement plan with one-click follow-up experiments (`docs/methodology/report-analysis.md`).
+
+    Every statement is labelled as a finding, an observation or a hypothesis. The earlier detailed report remains under Technical detail.
+  - **Performance:** every response carries `Server-Timing`. World requests make one database read instead of two or three, status polls no longer scan events, batches are created in parallel, and Smart Placement is enabled. Measured in production: server time is 29 to 462 ms (p50).
 - **Product upgrade, milestone 2 (2026-12-08, deployed; migration 0011):**
   - **Agent profiles:** unknown stays unknown; each run keeps an immutable snapshot.
   - **Matched batches:** up to 10 agents on one identical environment snapshot, created whole or not at all, plus "Test another agent on this exact environment".
