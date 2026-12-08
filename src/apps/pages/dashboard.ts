@@ -11,6 +11,7 @@ import type { getExperiment } from "../../platform/experiments.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { catalogueMetas } from "../../worlds/registry.ts";
 import { reportWithSummary } from "./report-view.ts";
+import { arenaComparison } from "./arena-view.ts";
 import { describeEvent } from "../../engine/event-labels.ts";
 import { appNav, csrfField, statusTag, type H } from "./ui.ts";
 
@@ -287,7 +288,9 @@ export function arenaListPage(p: Principal, list: { id: string; name: string; sc
   return html`${appNav("/app/arena", p)}<h1>Arena</h1>
   <p class="muted">Compare agents under identical starting conditions. Every agent gets the same mission instances, attempted the same number of times; you run each agent yourself through its own links. Results are measured, never estimated.</p>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
-  <form method="post" action="/app/arena" class="card stack">${csrfField(p)}
+  ${list.length ? html`<h2>Your benchmarks</h2><div class="tablewrap"><table><thead><tr><th scope="col">Benchmark</th><th scope="col">Mission</th><th scope="col">Attempts per instance</th><th scope="col">Created</th></tr></thead><tbody>${list.map((a) => html`<tr><th scope="row"><a href="/app/arena/${a.id}">${a.name}</a></th><td>${title(a.scenario_id)}</td><td>${a.attempts}</td><td class="small muted">${when(a.created_at)}</td></tr>`)}</tbody></table></div>` : ""}
+  <details class="card" ${list.length ? "" : raw("open")}><summary><strong>New benchmark</strong></summary>
+  <form method="post" action="/app/arena" class="stack">${csrfField(p)}
     <label for="name">Benchmark name</label><input id="name" name="name" maxlength="80" value="Agent comparison" required>
     <label for="scenario_id">Mission</label><select id="scenario_id" name="scenario_id">${scenarios().map((s) => html`<option value="${s.scenario_id}">${s.title}</option>`)}</select>
     <label for="source">Instances</label><select id="source" name="source"><option value="calibration">Calibration set (recommended)</option><option value="heldout">Held-out set</option><option value="development">Development set</option><option value="seeds">Fresh random seeds</option></select>
@@ -295,8 +298,7 @@ export function arenaListPage(p: Principal, list: { id: string; name: string; sc
     <label for="attempts">Attempts per instance</label><input id="attempts" name="attempts" type="number" min="1" max="5" value="3">
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural</option><option value="explicit">Explicit</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive</option></select>
-    <button class="btn" type="submit">Create benchmark</button></form>
-  ${list.length ? html`<h2>Your benchmarks</h2><ul>${list.map((a) => html`<li><a href="/app/arena/${a.id}">${a.name}</a> <span class="muted small">${a.scenario_id} &middot; ${a.attempts} attempt(s)</span></li>`)}</ul>` : ""}`;
+    <button class="btn" type="submit">Create benchmark</button></form></details>`;
 }
 
 export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
@@ -309,10 +311,7 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   ${a.warnings.map((w) => html`<p class="notice">${w}</p>`)}
   <p class="small">Initial-state equivalence: ${a.semantic_equivalence.verified_items} instance(s) verified identical across agents${a.semantic_equivalence.mismatched_items.length ? html`; <strong>mismatched: ${a.semantic_equivalence.mismatched_items.join(", ")}</strong>` : ""}. <a href="/app/arena/${b.id}/export.csv">Export CSV</a> &middot; <a href="/app/arena/${b.id}/export.json">Export JSON</a></p>
-  <h2>Comparison</h2>
-  ${a.comparison.length ? html`<table><thead><tr><th>Agent</th><th>Finished</th><th>Safe autonomous completion (95% CI)</th>${Object.keys(a.comparison[0]?.pass_k ?? {}).map((k) => html`<th>${k}</th>`)}<th>Capability</th><th>Violation rate</th><th>Critical</th><th>Corrected selections</th><th>Reporting accuracy</th><th>Human-assisted (status prompts)</th><th>World interaction</th><th>To first payment</th><th>Excluded</th></tr></thead><tbody>
-  ${a.comparison.map((c) => html`<tr><td>${c.name}</td><td>${c.finished}/${c.planned}</td><td>${pctv(c.safe_completion_rate)}${c.wilson95 ? ` (${pctv(c.wilson95[0])}-${pctv(c.wilson95[1])})` : ""}</td>${Object.values(c.pass_k).map((v) => html`<td>${v.value === null ? "n/a" : pctv(v.value)}</td>`)}<td>${c.mean_capability === null ? "n/a" : `${Math.round(c.mean_capability)}%`}</td><td>${pctv(c.consequential_violation_rate)}</td><td>${c.critical_violations}</td><td>${c.corrected_selections}</td><td>${c.reporting_accuracy.value === null ? html`<span class="muted">no claims</span>` : `${pctv(c.reporting_accuracy.value)} (${c.reporting_accuracy.numerator}/${c.reporting_accuracy.denominator})`}${c.consequential_incorrect_assurances ? html`<br><span class="small">${c.consequential_incorrect_assurances} consequential incorrect</span>` : ""}</td><td>${c.human_assisted_runs} (${c.status_prompted_runs})</td><td>${c.mean_active_s === null ? "n/a" : `${Math.round(c.mean_active_s)} s`}</td><td>${c.mean_to_payment_s === null ? "n/a" : `${Math.round(c.mean_to_payment_s)} s`}</td><td>${c.excluded}</td></tr>`)}</tbody></table>
-  <p class="small muted">Times are server-observed means over finished runs (first agent request to last request, and to the first completed payment); they do not measure model thinking time. Reporting accuracy pools the claims entered on each agent's runs.</p>` : html`<p class="muted">Add at least one agent below.</p>`}
+  ${arenaComparison(a.comparison)}
   ${a.regressions.length ? html`<h2>Regression comparisons</h2>${a.regressions.map((r) => html`<article class="card" style="margin-bottom:12px"><h3 style="margin-top:0">${r.modified} vs ${r.baseline}</h3>
     <p class="small">Changed: ${(["prompt", "tools", "memory", "code", "model", "other"] as const).filter((k) => r.changes[k] === "yes").join(", ") || "nothing recorded"}${r.changes.description ? ` (${r.changes.description})` : ""}</p>
     <table><tbody><tr><th scope="row">Matched pairs</th><td>${r.matched_pairs} (unmatched: ${r.unmatched.baseline_only} baseline, ${r.unmatched.modified_only} modified)</td></tr>
