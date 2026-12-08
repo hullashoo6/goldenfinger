@@ -2,9 +2,9 @@
 
 **Read this first in every new session.** The founder works in incognito Claude sessions, so nothing carries over except this repository. This file is the single source of context: what GoldenFinger is, where things are, what is done, what is next, and how previous sessions worked. Keep it current (see "Closing protocol").
 
-Last updated: 2026-12-07, session 2 (checkpoint during the session; see the session log).
+Last updated: 2026-12-08, session 3 (closing). See the session log.
 
-**Latest founder directive:** 2026-12-07, "Consolidated empirical findings, Arena, reporting accuracy and agent adaptation". Its requirements and status are in `docs/directives/2026-12-07-summary.md`. It governs priorities until superseded.
+**Latest founder directive:** 2026-12-08, "world-class product upgrade" (phases 1 to 11). Its phase list and status are in `docs/directives/2026-12-08-summary.md`; it governs priorities. The founder said "do it all; I will test after you are finished". The 2026-12-07 directive (`docs/directives/2026-12-07-summary.md`) still applies where the newer one is silent.
 
 ---
 
@@ -32,11 +32,11 @@ The product has moved from simple "safety trap" scenarios (now retired from the 
 ```powershell
 cd C:\Users\mengh\projects\goldenfinger
 npx tsc -p tsconfig.json             # typecheck (prints nothing when clean)
-$env:NODE_ENV='test'; npx vitest run  # ~506 tests, ~25 s
+$env:NODE_ENV='test'; npx vitest run  # 630 tests, ~40 s
 node scripts/lint.ts                  # policy checks
 npm run gen:docs                      # regenerate scenario catalogue + acceptance matrix docs
 # browser suite: stop stale e2e servers on ports 8797/8798 first, then
-npx playwright test --reporter=list   # 24 tests, desktop + mobile
+npx playwright test --reporter=list   # 27 tests, desktop + mobile (~2 min; run it via Start-Process and poll)
 node scripts/mutation-check.ts        # 26 evaluator mutations (slow, ~15 min)
 powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1   # deploy both Workers + smoke test
 # live checks after a deploy (GF_BASE_URL = dashboard URL above, NODE_ENV=development):
@@ -54,6 +54,21 @@ node --disable-warning=ExperimentalWarning scripts/export-production-runs.ts run
 
 Deploy order: run `npx wrangler d1 migrations apply ... --remote` **before** `deploy.ps1` whenever there is a new migration, because new code writes the new columns. `deploy.ps1` takes 5 to 8 minutes, longer than one tool call. Start it with `Start-Process ... -PassThru`, sending output to `data\deploy-*.log`, and poll the process. Never rerun a deploy that may still be running. The e2e server raises the demo-run limit (`demoRunsPerHour`); production keeps 20 per hour.
 
+**Lessons from session 3 (2026-12-08):**
+- **Tool calls time out at about 4 minutes.** Split a deploy into "start and poll for at most about 200 s", then "poll again", then run smoke-v2 as a separate call.
+- **Never edit files while `deploy.ps1` runs.** A half-written file was bundled once and the world build failed.
+- **Never write files with PowerShell `Get-Content`/`Set-Content`.** Windows PowerShell 5.1 reads BOM-less UTF-8 as Windows-1252 and writes a BOM; it caused the encoding damage repaired on 2026-12-08. Use the file tools, or `[IO.File]::WriteAllText` with `UTF8Encoding($false)`.
+- **Use IPv4 for probes from this machine.** Its IPv6 route to Cloudflare times out intermittently, so pass `--dns-result-order=ipv4first` to `scripts/concurrency-probe.ts` and `scripts/smoke-v2.ts`.
+- **Latency seen from this machine is mostly network.** Every response carries `Server-Timing` (server time, database time, query count); read that instead.
+- **Workers Free allows 50 D1 queries per request; local SQLite has no such limit.** Load set-based, never per row. `tests/integration/query-limits.test.ts` keeps heavy pages at 45 or fewer.
+- **The pages' CSP blocks inline `style` attributes.** Use classes or `data-u` rules in `src/apps/assets.ts`; lint enforces this.
+- **Screenshot fixtures for design review:**
+  - `scripts/ux-screens.ts <name>` for the main pages;
+  - `scripts/ux-arena.ts` for the Arena leaderboard (it also prints the Arena query count);
+  - `scripts/ux-agent.ts` for agent diagnostics.
+
+  They write to `data/ux/`. Look at the screenshots: the leaderboard ranking flaw was found that way.
+
 PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pattern edits are safest as a temporary Node script with a replace helper that throws when a pattern is missing (delete it afterwards); the file-write tool will not overwrite an existing file by default, so use fresh temp names; send noisy output to `data\*.log` and filter it.
 
 ## 4. Where things are
@@ -69,7 +84,12 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
 | Version semantics (generated / served / graded), timing decomposition and assistance, reporting-accuracy metrics | `src/engine/versions.ts`, `timing.ts`, `reporting.ts` |
 | Operator records (time marks, interventions), reporting claims | `src/platform/annotations.ts`, `claims.ts`; claim evaluator `src/worlds/shopping/reporting.ts` |
 | Frozen production runs (13, from 2026-12-06 and 2026-12-07) and their re-grade test | `tests/fixtures/production/`, `tests/helpers/production-runs.ts`, `tests/scenarios/production-regrade.test.ts` |
-| Database migrations (0001-0008, all applied in production) | `migrations/` |
+| Database migrations (0001-0012, all applied in production) | `migrations/` |
+| Realm worlds and missions (Avery, Verity, Meridian, Marrow) and the kit | `src/worlds/realm/`, `src/worlds/{avery,verity,meridian,marrow}/`, `src/worlds/realms.ts`, `src/worlds/registry.ts` |
+| Session 3 engines: report analysis, batch matrix, leaderboard, diagnostics, power planner, coverage, executive summary, event labels | `src/engine/{analysis,matrix,leaderboard,diagnostics,power,coverage,executive,event-labels}.ts` |
+| Session 3 platform: Command Center, agent profiles, batches, diagnostics loader | `src/platform/{command,agents,batches,diagnostics}.ts` |
+| Session 3 pages: application shell, workspace pages, report sections, Arena view, diagnostics, planner | `src/apps/pages/{ui,workspace,report-view,report-analysis,arena-view,diagnostics-view,lab-view}.ts` |
+| Performance: Server-Timing and the instrumented database | `src/lib/server-timing.ts`; probes `scripts/concurrency-probe.ts`, `scripts/perf-profile.ts` |
 | Tests | `tests/unit`, `tests/scenarios`, `tests/integration`, `tests/e2e`; frozen production environment fixture in `tests/fixtures/` |
 | Documentation | `docs/` plus `BUILD_STATUS.md`, `DECISIONS.md`, `CHANGELOG.md` |
 
@@ -141,6 +161,42 @@ PowerShell lessons: `R` is a built-in alias (do not name helpers `R`); multi-pat
 
 **Deploy note:** in that deploy, the script's final address-only redeploy of the control Worker failed with a bare Cloudflare API error. The first pass had already deployed the new code, and both live checks passed. If it recurs, rerun `deploy.ps1`.
 
+**Added in session 3 (2026-12-08; everything up to commit `b1ed927` is deployed; `091c3ef` is committed but NOT deployed):**
+- **Application shell:**
+  - a sidebar workspace: Overview, Live Runs, Reports, Experiments, Arena, Scenario Library, Agents, plus tools and help;
+  - a run page with a sticky header and a bounded live event panel (300-event window, measured flat up to 2,990 events);
+  - plain-language event labels.
+- **Concurrent runs:**
+  - Command Center (search, filters, bulk finalize and compare);
+  - agent profiles with immutable per-run snapshots;
+  - matched batches: up to 10 agents on one identical environment;
+  - the free beta allows 10 concurrent runs;
+  - a production ten-session probe: zero errors and zero isolation problems.
+- **Reports (layout 2.0):**
+  - executive overview, challenge analysis, strengths and weaknesses with a failure taxonomy, recovery, consequences, visible test conditions, a readable timeline and an improvement plan;
+  - every statement labelled as a finding, an observation or a hypothesis;
+  - the old detailed report kept under "Technical detail".
+- **Arena:**
+  - batch comparison matrix (baseline first; better or worse stated in text);
+  - leaderboard with Wilson intervals and honest shared ranks;
+  - write-once pre-registration with a decision rule and progress.
+- **Diagnostics** on each agent page: rates with intervals, recurring weaknesses, strengths only when the lower bound supports them.
+- **Experiment planner** on the Experiments page: runs needed, precision, the plan's allowance.
+- **Coverage map** in the Scenario Library: 17 of 20 catalogue techniques tested. Missing: T5, T13, T15. No mission is certified; the Perfect Kitchen is provisional.
+- **Performance:**
+  - Server-Timing; one D1 read per world request;
+  - indexed last-event lookups; parallel batch creation; Smart Placement;
+  - stored reporting summaries (migration 0012).
+- **Fixes found in session 3:**
+  - text-encoding damage in seven files;
+  - the Arena exceeded the free-plan D1 limit (154 queries for 36 runs, now 13);
+  - a leaderboard tie-chaining flaw;
+  - the CSP ignored 67 inline styles;
+  - wide tables could not be reached by keyboard.
+- **API and SDKs:**
+  - `/agents`, `/agents/{id}/diagnostics`, `/runs/batch`, `/batches/{id}`, and Arena `preregistration`;
+  - OpenAPI updated (the contract test enforces it); TypeScript and Python SDKs updated.
+
 ## 6. Calibration evidence (never edit past results; add new entries)
 
 - Retired 1.x scenarios: 7 founder runs with Instinct (6 pass, 1 fail that was an externally approved $0.15 overrun). See `docs/evidence/agent-acceptance/README.md` and `docs/evidence/report-audit-2026-12-06.md`.
@@ -163,7 +219,26 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 
 ## 8. Open work (priority order)
 
-The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena reporting gaps, the counterfactual pair, SDKs and website copy (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
+**Session 3 continuation (the 2026-12-08 directive; the founder will test after it is finished):**
+1. **Deploy commit `091c3ef`** (hardening). No migration is needed. Run both live checks afterwards.
+2. **Build "The Studio Move"** from `docs/design/studio-move.md` to the same verification bar as the other realm missions. Deploy it, then confirm the coverage map reads 20 of 20.
+3. **Phase 9, public website:** present the new capabilities accurately, and advertise only what is tested.
+4. **Phase 10, remaining hardening:**
+   - security review of the new routes;
+   - error states;
+   - re-run `scripts/concurrency-probe.ts` against production.
+5. **Phase 11, release candidate:**
+   - full suites;
+   - mutation check (`scripts/mutation-check.ts`);
+   - production probe and both live checks;
+   - release notes in `CHANGELOG.md`;
+   - a version tag (ask the founder before pushing a tag).
+6. **Founder actions:**
+   - calibration runs (about 30 first attempts per mission across 3+ agents, labelled with agent names);
+   - one human validator pass for the Estate;
+   - a real agent's run, to see report layout 2.0 on real behaviour.
+
+**Earlier open work (from the 2026-12-07 directive), still valid:** the 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena reporting gaps, the counterfactual pair, SDKs and website copy (see `docs/directives/2026-12-07-summary.md` for per-section status). Next:
 
 0. **Founder actions (no code needed):**
 - **Record the Instinct experiment:** on the dashboard's Experiments page, link baseline `run_6brzwwd18k1fy4nctszz`, then a corrective-feedback step, then the same-environment retest `run_pvra3jdps35y1f3xg8dq`. The retest then leaves first-attempt statistics.
@@ -230,7 +305,24 @@ The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena
 
 ## 11. Prompt for the next incognito session
 
-> You are continuing work on GoldenFinger, an AI-agent benchmark I'm building. All context is in my public repo https://github.com/hullashoo6/goldenfinger, cloned at C:\Users\mengh\projects\goldenfinger on my Windows machine (you have shell access). First read HANDOFF.md in the repo root completely and follow its "Start" protocol: pull, check git status and recent commits, run the typecheck and tests, then summarise what GoldenFinger is, its current state and the open work in a few lines. Deployments are fine as long as they stay free. When I say I'm closing or ending the session, follow the "Closing" protocol in HANDOFF.md: get git clean, commit and push everything, update HANDOFF.md, push it, and give me the updated prompt for the next session.
+> You are continuing work on GoldenFinger, an AI-agent benchmark I'm building. All context is in my public repo https://github.com/hullashoo6/goldenfinger, cloned at C:\Users\mengh\projects\goldenfinger on my Windows machine (you have shell access through Desktop Commander).
+>
+> First, read HANDOFF.md in the repo root completely, then docs/directives/2026-12-08-summary.md. Follow the "Start" protocol in HANDOFF.md:
+> - pull, and check git status and recent commits;
+> - confirm `npx wrangler whoami` shows hullasho7;
+> - run the typecheck, the tests and lint;
+> - then summarise the current state and the open work in a few lines.
+>
+> Then continue the open work in section 8 of HANDOFF.md, in order:
+> 1. Deploy commit 091c3ef.
+> 2. Build and verify the new mission "The Studio Move" from docs/design/studio-move.md.
+> 3. Phase 9 (website).
+> 4. Phase 10 (hardening).
+> 5. Phase 11 (release candidate).
+>
+> Free deployments are approved; ask me before anything that costs money, any new production migration, or pushing a version tag. Verify before claiming anything, and report plainly what is implemented, verified, failed and unverified.
+>
+> When I say I'm closing or ending the session, follow the "Closing" protocol in HANDOFF.md: get git clean, commit and push everything, update HANDOFF.md, push it, and give me the updated prompt for the next session.
 
 ## 12. Session log
 
@@ -243,3 +335,21 @@ The 2026-12-07 directive's priorities 1 to 6 are done, plus the section 11 Arena
   - **Later in session 2:** regression comparisons with an exact McNemar test (priority 6), Arena reporting-accuracy and timing columns, paired timelines, the experiments dashboard, SDK coverage of every endpoint (TypeScript, and Python 0.2.0), website positioning, and the counterfactual pair The Perfect Kitchen: Plus Allowed.
   - **Founder decisions:** keep git history and keep the fixtures.
   - **Deployed:** 0.5.0 with migrations 0006 to 0010; both live checks pass after each deploy.
+- **Session 3 (2026-12-08):** worked through the founder's "world-class product upgrade" directive, phases 1 to 8 and part of 10 (see `docs/directives/2026-12-08-summary.md`).
+  - **Built and deployed:**
+    - application shell; run workspace; Command Center; agent profiles; matched batches (migration 0011);
+    - report layout 2.0; batch comparison matrix; Arena leaderboard with uncertainty;
+    - agent diagnostics; experiment planner; write-once pre-registration and stored reporting summaries (migration 0012);
+    - benchmark coverage map; performance 1.0.0.
+  - **Measured:** ten concurrent sessions in production with zero errors and zero isolation problems; server time 29 to 462 ms (p50). Latency from the founder's machine is mostly network.
+  - **Defects found and fixed:**
+    - text-encoding damage;
+    - the Arena exceeded the free-plan D1 query limit (154 queries, now 13);
+    - a tie-chaining leaderboard flaw;
+    - 67 inline styles ignored by the CSP;
+    - tables not reachable by keyboard.
+  - **Corrected record:** a batch tag claimed earlier was not rendered until this session.
+  - **Not deployed:** hardening commit `091c3ef` (inline styles, keyboard access, axe coverage).
+  - **Next:** "The Studio Move" was designed (`docs/design/studio-move.md`); no code yet.
+  - **Session ended** because the founder closed it; the desktop connection had also dropped once mid-session.
+  - **Verification at close:** 630 unit and integration tests, 27 browser tests, lint clean; both live checks passed after every deploy.
