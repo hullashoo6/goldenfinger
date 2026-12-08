@@ -48,6 +48,29 @@ Timing (local Node server with SQLite): shopping and ordering 354 ms in parallel
 
 **Not measured:** Worker CPU time, D1 rows read and written, and storage growth. They are not visible to a client and need the Cloudflare dashboard or analytics API (owner access). Measurements of real AI agents running concurrently also remain to be collected.
 
+## 4. Production after the performance changes (performance 1.0.0, deployed 2026-12-08)
+
+**Changes:**
+- `Server-Timing` on every response;
+- world requests make one read and one write batch;
+- the last event per run is found by a primary-key seek, not a scan;
+- batch runs after the first are created in parallel;
+- Smart Placement is enabled (it needs up to 15 minutes of traffic before it acts, so this run measures the query changes).
+
+**Setup:** the same probe and client as section 3, with ten concurrent sessions. Server time is taken from each response's `Server-Timing` header.
+
+| Phase | Client p50 | Server p50 | Server p95 | Max queries per request | Before the changes (client) |
+|---|---|---|---|---|---|
+| Create matched batch of 10 | 1.7 s | 462 ms | 462 ms | 36 (parallel) | 8.6 s |
+| Shopping request (110 requests) | 1.9 s | 59 ms | 684 ms | 4 | 1.1 s median |
+| Aggregated status (10 runs) | 3.3 s | 29 ms | 29 ms | 3 | 4.0 s |
+| Finalize (20 concurrent) | 2.8 s | 276 ms | 338 ms | 9 | 9.1 s median |
+| Verification reads | 1.6 s | 41 ms | 74 ms | 4 | 1.3 s median |
+
+**Results:** 0 server errors, 0 rejections, 0 isolation problems.
+
+**Interpretation:** the server-side work is fast: tens of milliseconds for pages and polls, and a few hundred for finalization and batch creation. Almost all the latency seen from this machine is network distance and connection setup between this client and Cloudflare; a static response from the same Worker took 0.8 to 5 s from here. Agents running in well-connected data centres will see far less. Smart Placement's effect cannot be measured from a single client location; its purpose is to shorten D1 round trips for agents far from the APAC database.
+
 **Next actions:**
 1. Measure Cloudflare Smart Placement for both Workers (free; reversible). It should place each Worker near D1 and cut per-request latency.
 2. Optimize the status-snapshot query.
