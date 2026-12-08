@@ -145,6 +145,7 @@ body.in-app{font-size:var(--fs-m);line-height:1.5}
 .vs{display:block;font-size:var(--fs-xs);font-weight:600}.vs.better{color:var(--ok)}.vs.worse{color:var(--bad)}#mx.only-diff tr.same{display:none}
 .chart svg.ivchart{width:100%;max-width:760px;height:auto;display:block;background:none;border-radius:0;overflow:visible}.ivchart .grid{stroke:#2a2b31;stroke-width:1}.ivchart .axis{fill:var(--muted);font-size:11px}.ivchart .lbl{fill:var(--ink);font-size:13px}.ivchart .val{fill:var(--muted);font-size:12px}
 .ivchart .ci{stroke:#8b8c93;stroke-width:2}.ivchart .pt{fill:var(--gold);stroke:var(--gold);stroke-width:2}.ivchart .pt.low{fill:var(--bg)}
+.planform{gap:12px;align-items:flex-end;margin-bottom:12px}input.num{width:110px}
 .chlist{display:flex;flex-direction:column;gap:8px}.ch{padding:10px 14px}.ch summary{cursor:pointer}.kv{display:grid;grid-template-columns:minmax(120px,200px) 1fr;gap:6px 14px;margin:10px 0 0;font-size:var(--fs-s)}.kv dt{color:var(--muted)}.kv dd{margin:0}
 .tl{list-style:none;margin:10px 0;padding:0;max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel)}.tl li{padding:5px 12px;border-bottom:1px solid #24252a;font-size:var(--fs-s)}
 .tl li.tl-consequential{border-left:3px solid var(--gold)}.tl li.finding{background:#2a1713}.tl li:target{outline:2px solid var(--gold);outline-offset:-2px}

@@ -33,6 +33,7 @@ import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
 import { batchView } from "../platform/batches.ts";
 import { agentDiagnostics } from "../platform/diagnostics.ts";
 import { diagnosticsSection } from "./pages/diagnostics-view.ts";
+import { labPlanner } from "./pages/lab-view.ts";
 import { archiveProfile, createProfile, getProfile, listProfiles, PROFILE_FIELDS, updateProfile } from "../platform/agents.ts";
 import * as W from "./pages/workspace.ts";
 
@@ -578,7 +579,9 @@ export function createControlApp() {
   });
   app.get("/app/experiments", async (c) => {
     const p = requireUser(c);
-    return c.html(shell(c, "Experiments", D.experimentsPage(p, await listExperiments(c.env, p), c.req.query("e") ?? null), true));
+    const ent = plan(p.plan);
+    const planner = labPlanner({ baseline: c.req.query("baseline"), target: c.req.query("target"), power: c.req.query("power") }, { runs: ent.runs_per_period, period: ent.period });
+    return c.html(shell(c, "Experiments", D.experimentsPage(p, await listExperiments(c.env, p), c.req.query("e") ?? null, planner), true));
   });
   app.post("/app/experiments", async (c) => {
     const p = requireUser(c);

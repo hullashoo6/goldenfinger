@@ -356,8 +356,10 @@ const ROLE_LABELS: Record<string, string> = {
 };
 const RUN_ROLES = ["baseline", "same_environment_retest", "new_environment_transfer", "structural_transfer", "delayed_retention"];
 
-export function experimentsPage(p: Principal, list: { id: string; name: string; agent_label: string | null; created_at: string }[], error: string | null): H {
+export function experimentsPage(p: Principal, list: { id: string; name: string; agent_label: string | null; created_at: string }[], error: string | null, planner: H | null = null): H {
   return html`${appNav("/app/experiments", p)}<h1>Experiments</h1>
+  ${planner ?? ""}
+  <h2>Adaptation experiments</h2>
   <p class="muted">Link a failed baseline run to the feedback you gave and the runs that followed. GoldenFinger reports post-feedback correction, transfer, generalization and retention separately, and keeps retests out of first-attempt statistics. It never claims an agent learned.</p>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   <form method="post" action="/app/experiments" class="card stack">${csrfField(p)}
