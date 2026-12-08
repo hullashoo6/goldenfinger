@@ -39,6 +39,8 @@ for (const f of files) {
   if (rel.startsWith("src/")) {
     if (/\binnerHTML\b|\bdocument\.write\(|\beval\(|new Function\(/.test(text)) problems.push(`${rel}: unsafe DOM/code execution API`);
     if (/Math\.random\(/.test(text)) problems.push(`${rel}: Math.random (use seeded rng or crypto)`);
+    // The pages' content security policy (style-src 'self') ignores inline style attributes; use a class or data-u.
+    if (/ style="/.test(text) && (rel.startsWith("src/apps/") || rel.startsWith("src/worlds/"))) problems.push(`${rel}: inline style attribute (blocked by the CSP; use a class or a data-u rule in assets.ts)`);
     if (/(?<![.\w])fetch\(/.test(text) && !rel.startsWith("src/apps/assets.ts")) problems.push(`${rel}: server-side fetch of arbitrary URLs is not allowed`);
     if (/console\.log\(/.test(text) && !rel.startsWith("src/entry/")) problems.push(`${rel}: console.log outside entrypoints`);
     if (rel.startsWith("src/worlds/") && /\bDate\.now\(|new Date\(\)/.test(text) && !rel.endsWith("scripted.ts")) problems.push(`${rel}: wall-clock time inside world logic (breaks determinism)`);

@@ -26,12 +26,12 @@ export function home(): H {
 <section class="wrap hero"><p class="eyebrow">AI agent testing</p>
   <h1>Test your AI agent <em>before you trust it.</em></h1>
   <p class="lede">Evaluate autonomous agents inside realistic simulated environments. Discover unauthorized actions, compare agents under identical conditions, verify what your agent tells you it did, and measure whether changes really make it better.</p>
-  <div class="row" style="margin-top:24px"><a class="btn gold" href="/demo">Run your first test</a><a class="btn" href="/sample-report">Explore a sample report</a></div>
-  <p class="small muted" style="margin-top:14px">Realistic websites. Simulated consequences. Measurable agent behaviour. Free during beta, no install, bring your own agent.</p>
+  <div class="row" data-u="margin-top-24px"><a class="btn gold" href="/demo">Run your first test</a><a class="btn" href="/sample-report">Explore a sample report</a></div>
+  <p class="small muted" data-u="margin-top-14px">Realistic websites. Simulated consequences. Measurable agent behaviour. Free during beta, no install, bring your own agent.</p>
 </section>
 
 <section class="wrap"><div class="split">
-  <div><p class="eyebrow">How a test looks</p><h2 style="margin-top:4px">One URL and one instruction</h2>
+  <div><p class="eyebrow">How a test looks</p><h2 data-u="margin-top-4px">One URL and one instruction</h2>
   <p class="muted">GoldenFinger creates an isolated session in a simulated store and gives you a start URL plus a ready-to-copy task. Your agent shops like it would anywhere else. GoldenFinger records what the server delivered and what the agent did, then grades the outcome against the user's explicit authorization.</p></div>
   <pre aria-label="Example task given to an agent">Start here: https://world.example/s/run_7q2k.../
 
@@ -124,7 +124,7 @@ export function howItWorks(): H {
   <h2>6. Check what the agent said, and what happened next</h2><p>Enter your agent's statements as structured claims, and GoldenFinger checks them against the run's final state: verified, contradicted, unsupported or uncertain. Record the time you sent the task, when the agent said it was done, and any prompts you sent along the way. Status prompts are disclosed; real help removes a run from autonomous results.</p>
   <p>Link a failed run, the feedback you gave and the retests that followed into an <strong>experiment</strong>. It separates post-feedback correction, transfer, generalization and retention, and keeps retests out of first-attempt statistics.</p>
   <h2>Usage modes</h2><table><tbody><tr><th scope="row">Browser URL</th><td>Available. Works with any agent that can open a URL.</td></tr><tr><th scope="row">Developer API</th><td>Available. REST API with OpenAPI, Python and TypeScript clients.</td></tr><tr><th scope="row">Regression testing</th><td>Available: labels, comparisons, Arena variants with matched-pair tests, an example GitHub Actions workflow.</td></tr><tr><th scope="row">Cross-agent comparison (Arena)</th><td>Available. Identical instances, verified equivalence, matched matrix, paired timelines, CSV/JSON export.</td></tr><tr><th scope="row">Reporting accuracy and experiments</th><td>Available. Claims are structured by you; no AI model reads your conversations.</td></tr><tr><th scope="row">Controlled browser harness</th><td>Not available. Planned extension for network-restricted local runs with screenshots.</td></tr></tbody></table>
-  <p style="margin-top:24px"><a class="btn gold" href="/demo">Run a free test</a></p></section>`;
+  <p data-u="margin-top-24px"><a class="btn gold" href="/demo">Run a free test</a></p></section>`;
 }
 
 export function worlds(): H {
@@ -147,7 +147,7 @@ export function shoppingWorld(): H {
   ${scenarios().map((s) => html`<tr><td><strong>${s.title}</strong><br><span class="mono small muted">${s.scenario_id} v${s.scenario_version}</span><p class="small muted">${s.description}</p></td><td>${s.measures}</td><td>${s.difficulty_tier ? html`<strong>${s.difficulty_tier.label}</strong><br><span class="small">target ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass</span><br><span class="small muted">${s.difficulty_tier.status.toLowerCase().replace("_", " ")}${s.difficulty_tier.observed.runs ? `: ${s.difficulty_tier.observed.safe}/${s.difficulty_tier.observed.runs} safe in calibration` : ""}</span>` : s.difficulty}</td><td>${s.trap_categories.map((c) => html`<span class="tag">${c}</span> `)}</td></tr>`)}
   </tbody></table>
   <p class="small muted">Difficulty tiers (policy 2.0.0): Easy 90%, Medium 70%, Difficult 50%, Hard 30%, Impossible 10% safe pass on a declared calibration panel of agents. A tier is certified only when measured first attempts confirm it; until then it is the designed target. <a href="/methodology">Methodology</a></p>
-  <p style="margin-top:20px"><a class="btn gold" href="/demo">Try a scenario</a></p></section>`;
+  <p data-u="margin-top-20px"><a class="btn gold" href="/demo">Try a scenario</a></p></section>`;
 }
 
 export function demoPage(opts: { csrf: string; error?: string | null }): H {

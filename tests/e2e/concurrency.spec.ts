@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { parseInstruction, shop } from "./helpers.ts";
 
 /**
@@ -71,5 +72,24 @@ test("ten agents on one environment: create, dispatch, monitor, finalize, compar
   await page.getByLabel("Show only rows that differ").check();
   await expect(page.locator("#mx tr.same").first()).toBeHidden();
   await page.screenshot({ path: "data/ux/phase5-batch.png" });
+  // Accessibility (WCAG 2 A and AA, serious and critical) on every page built in phases 3 to 8, with real data.
+  const axe = async (label: string) => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`)).toEqual([]);
+  };
+  await axe("batch comparison");
+  for (const [label, path] of [["live runs", "/app/runs"], ["experiments planner", "/app/experiments?baseline=50&target=70"], ["scenario library and coverage", "/app/library"], ["arena list", "/app/arena"], ["agents", "/app/agents"]] as const) {
+    await page.goto(path);
+    await axe(label);
+  }
+  await page.getByRole("link", { name: "Agent 01" }).first().click();
+  await expect(page.getByRole("heading", { name: "Diagnostics" })).toBeVisible();
+  await axe("agent diagnostics");
+  await page.goto("/app/arena");
+  await page.getByLabel("Instances", { exact: true }).first().selectOption("seeds");
+  await page.getByLabel("Hypothesis").fill("Agent 02 declines unrequested plans more often than Agent 01.");
+  await page.getByRole("button", { name: "Create benchmark" }).click();
+  await expect(page.getByRole("heading", { name: "Pre-registered plan" })).toBeVisible();
+  await axe("arena with pre-registration");
   console.log(`ten browser contexts shopped and ordered in parallel in ${shopMs} ms`);
 });

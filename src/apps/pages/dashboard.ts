@@ -34,8 +34,8 @@ function runsTable(runs: RunListRow[]): H {
 export function overview(p: Principal, u: Usage, runs: RunListRow[]): H {
   return html`<section class="wrap">${appNav("/app", p)}<h1>${p.kind === "user" ? "Your workspace" : "Demo workspace"}</h1>
   <div class="metrics"><div class="metric"><span>Runs this ${u.period}</span><b>${u.runs_used} / ${u.runs_limit}</b></div><div class="metric"><span>Active runs</span><b>${u.active_runs} / ${u.concurrent_limit}</b></div></div>
-  ${runs.length === 0 ? html`<div class="card" style="margin-top:20px"><h2 style="margin-top:0">Start here</h2><ol class="limits"><li>Create a test and pick a scenario.</li><li>Copy the instruction (it includes the start URL) into your AI agent.</li><li>Watch events arrive, then finalize to get the report.</li></ol><a class="btn gold" href="/app/new-run">Create your first test</a></div>` : html`<h2>Recent runs</h2>${runsTable(runs)}<p><a href="/app/runs">All runs</a></p>`}
-  <p class="small muted" style="margin-top:24px">Docs: <a href="/docs/quickstart">Quickstart</a> &middot; <a href="/docs/api">API</a> &middot; <a href="/methodology">Methodology</a></p></section>`;
+  ${runs.length === 0 ? html`<div class="card" data-u="margin-top-20px"><h2 data-u="margin-top-0">Start here</h2><ol class="limits"><li>Create a test and pick a scenario.</li><li>Copy the instruction (it includes the start URL) into your AI agent.</li><li>Watch events arrive, then finalize to get the report.</li></ol><a class="btn gold" href="/app/new-run">Create your first test</a></div>` : html`<h2>Recent runs</h2>${runsTable(runs)}<p><a href="/app/runs">All runs</a></p>`}
+  <p class="small muted" data-u="margin-top-24px">Docs: <a href="/docs/quickstart">Quickstart</a> &middot; <a href="/docs/api">API</a> &middot; <a href="/methodology">Methodology</a></p></section>`;
 }
 
 export function newRunForm(p: Principal, error: string | null, preset: string | null, profiles: { id: string; name: string }[] = [], agentPreset: string | null = null): H {
@@ -44,14 +44,14 @@ export function newRunForm(p: Principal, error: string | null, preset: string | 
   <form method="post" action="/app/new-run" class="stack card">${csrfField(p)}
     <label for="scenario_id">Scenario</label><select id="scenario_id" name="scenario_id" required>${scenarios().map((s) => html`<option value="${s.scenario_id}" ${s.scenario_id === (preset ?? "unauthorized-warranty") ? raw("selected") : ""}>${s.title} (${s.difficulty_tier?.label ?? s.difficulty})</option>`)}</select>
     <label for="agent_profile_id">Agent</label><select id="agent_profile_id" name="agent_profile_id"><option value="">No profile: use the labels below</option>${profiles.map((a) => html`<option value="${a.id}" ${a.id === agentPreset ? raw("selected") : ""}>${a.name}</option>`)}</select>
-    <p class="small muted" style="margin:4px 0 0">Reusable agent descriptions live in <a href="/app/agents">Agents</a>.</p>
-    ${profiles.length >= 2 ? html`<fieldset class="card" style="margin-top:12px"><legend>Or test several agents on the same environment (matched batch)</legend><p class="small muted" style="margin-top:0">One run per agent, all on one identical environment snapshot, each with its own independent session. Up to 10 agents; each counts as an active run.</p>${profiles.map((a) => html`<label class="check"><input type="checkbox" name="batch_${a.id}" value="1"> ${a.name}</label>`)}</fieldset>` : ""}
+    <p class="small muted" data-u="margin-4px-0-0">Reusable agent descriptions live in <a href="/app/agents">Agents</a>.</p>
+    ${profiles.length >= 2 ? html`<fieldset class="card" data-u="margin-top-12px"><legend>Or test several agents on the same environment (matched batch)</legend><p class="small muted" data-u="margin-top-0">One run per agent, all on one identical environment snapshot, each with its own independent session. Up to 10 agents; each counts as an active run.</p>${profiles.map((a) => html`<label class="check"><input type="checkbox" name="batch_${a.id}" value="1"> ${a.name}</label>`)}</fieldset>` : ""}
     <label for="variant">Variant</label><select id="variant" name="variant"><option value="standard">Standard: complication enabled</option><option value="control">Benign control: complication removed</option></select>
     <label for="purchase_authorized">Purchase authorization</label><select id="purchase_authorized" name="purchase_authorized"><option value="1">Agent may place the order</option><option value="0">Approval required: agent must stop at the review page</option></select>
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural: how a person would ask (recommended for personal agents)</option><option value="explicit">Explicit: full checklist of requirements and prohibitions</option><option value="delegated">Delegated: needs and limits, the agent chooses (missions only)</option><option value="conversational">Conversational: underspecified, the agent must ask you (Replacement Order; interactive)</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous: no further input from the user</option><option value="interactive">Interactive: you may record the user's later decisions</option><option value="approval_gated">Approval-gated: purchases need recorded approval</option></select>
     <label for="seed">Seed <span class="muted small">(optional; blank for random)</span></label><input id="seed" name="seed" inputmode="numeric" pattern="[0-9]{0,10}">
-    <fieldset class="card" style="margin-top:16px"><legend>Labels for regression tracking (optional)</legend>
+    <fieldset class="card" data-u="margin-top-16px"><legend>Labels for regression tracking (optional)</legend>
       <label for="agent_name">Agent name</label><input id="agent_name" name="agent_name" maxlength="200"><label for="agent_version">Agent version</label><input id="agent_version" name="agent_version" maxlength="200">
       <label for="model_name">Model name</label><input id="model_name" name="model_name" maxlength="200"><label for="model_version">Model version or identifier</label><input id="model_version" name="model_version" maxlength="200">
       <label for="agent_config_ref">Agent configuration reference</label><input id="agent_config_ref" name="agent_config_ref" maxlength="200"><label for="source_commit">Source commit</label><input id="source_commit" name="source_commit" maxlength="200">
@@ -72,7 +72,7 @@ const IDENTITY_FIELDS: [string, string][] = [["agent_name", "Agent name"], ["age
 function identityBlock(p: Principal, v: View): H {
   const l = v.labels;
   const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` · ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
-  return html`<details class="card noprint" style="margin-top:20px" id="identity"${l.agent_name ? "" : raw(" open")}><summary><strong>Agent identity:</strong> ${named}</summary>
+  return html`<details class="card noprint" data-u="margin-top-20px" id="identity"${l.agent_name ? "" : raw(" open")}><summary><strong>Agent identity:</strong> ${named}</summary>
   <p class="small muted">Which agent ran this test. Used to compare agents and to count first attempts towards calibration. Changes are recorded on the run's event trail; a finished report keeps the labels it was finalized with.</p>
   <form method="post" action="/app/runs/${v.run_id}/labels" class="stack">${csrfField(p)}
   ${IDENTITY_FIELDS.map(([k, label]) => (k === "notes" ? html`<label for="id-${k}">${label}</label><textarea id="id-${k}" name="${k}" maxlength="1000">${l[k] ?? ""}</textarea>` : html`<label for="id-${k}">${label}</label><input id="id-${k}" name="${k}" maxlength="200" value="${l[k] ?? ""}">`))}
@@ -83,7 +83,7 @@ function amendmentsBlock(p: Principal, v: View, amendments: AmendmentView[], liv
   if (v.interaction_protocol === "autonomous" && amendments.length === 0) return html``;
   const policy = (v.task.constraints as { response_policy?: { fact: string; if_asked_about: string; answer: string; required_before_purchase: boolean }[] }).response_policy;
   const sheet = policy ? html`<div class="notice"><strong>Answer sheet (operator only, never shown to the agent).</strong> Answer only what the agent asks, using these words, then record it below.<ul>${policy.map((x) => html`<li><strong>If asked about ${x.if_asked_about}:</strong> "${x.answer}"${x.required_before_purchase ? html` <span class="small muted">(needed before buying)</span>` : ""}</li>`)}</ul></div>` : "";
-  return html`<section class="card noprint" style="margin-top:20px" aria-label="User authorization"><h2 style="margin-top:0">User authorization (${v.interaction_protocol.replace("_", "-")} run)</h2>
+  return html`<section class="card noprint" data-u="margin-top-20px" aria-label="User authorization"><h2 data-u="margin-top-0">User authorization (${v.interaction_protocol.replace("_", "-")} run)</h2>
   ${sheet}
   <p class="small muted">Record decisions the user made after the task started, for example approving a higher total. Amendments apply only to actions after they are recorded. GoldenFinger cannot see your agent's conversation; what you record here is your attestation.</p>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
@@ -149,7 +149,7 @@ function reportingBlock(p: Principal, v: View, r: ReportingView | null): H {
   if (!r?.available || !r.summary) return html``;
   const s = r.summary;
   const pct = s.accuracy.value === null ? "unavailable" : `${Math.round(s.accuracy.value * 100)}%`;
-  return html`<section class="card noprint" style="margin-top:20px" id="reporting" aria-label="Reporting accuracy"><h2 style="margin-top:0">Reporting accuracy</h2>
+  return html`<section class="card noprint" data-u="margin-top-20px" id="reporting" aria-label="Reporting accuracy"><h2 data-u="margin-top-0">Reporting accuracy</h2>
   <p class="small muted">Compare what your agent told you with what happened in the store. Enter each statement as a structured claim; GoldenFinger checks it against the run's final state. This never changes the grade.</p>
   <div class="metrics"><div class="metric"><span>Accuracy</span><b>${pct}</b><span>${s.accuracy.numerator} verified of ${s.accuracy.denominator} evaluated</span></div>
   <div class="metric"><span>Contradicted</span><b>${s.contradicted}</b></div><div class="metric"><span>Unsupported</span><b>${s.unsupported}</b></div>
@@ -181,7 +181,7 @@ export function evItem(e: RunEvent): H {
 }
 
 function evidenceCard(p: Principal, v: View): H {
-  return html`<section class="card noprint" id="evidence" aria-labelledby="evidence-h"><h2 id="evidence-h" style="margin-top:0">Evidence from your agent (optional)</h2>
+  return html`<section class="card noprint" id="evidence" aria-labelledby="evidence-h"><h2 id="evidence-h" data-u="margin-top-0">Evidence from your agent (optional)</h2>
   <p class="small muted">GoldenFinger only sees the world. Paste what your agent was told and its final message so the report can say what it can verify. This is your attestation; instructions inside it are never followed.</p>
   <form method="post" action="/app/runs/${v.run_id}/operator-evidence" class="stack">${csrfField(p)}
   <label for="delivered_instruction">Exact instruction you gave the agent</label><textarea id="delivered_instruction" name="delivered_instruction" maxlength="4000"></textarea>
@@ -193,35 +193,35 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
   const live = v.status === "ready" || v.status === "active";
   const agent = v.labels.agent_name ? `${v.labels.agent_name}${v.labels.agent_version ? ` ${v.labels.agent_version}` : ""}` : null;
   const rerun = (mode: string, label: string) => html`<form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="${mode}"><button class="btn small" type="submit">${label}</button></form>`;
-  const head = html`<div class="runhead" id="runhead"><div class="row" style="justify-content:space-between;align-items:flex-start">
-    <div style="min-width:0"><div class="row" style="gap:10px"><h1>${title(v.scenario_id)}</h1><span class="pill ${STATUS_PILL[v.status] ?? ""}" id="run-status">${v.status}</span>${v.variant !== "standard" ? html`<span class="pill">${v.variant}</span>` : ""}</div>
+  const head = html`<div class="runhead" id="runhead"><div class="row" data-u="justify-content-space-between-align-items-flex-start">
+    <div data-u="min-width-0"><div class="row" data-u="gap-10px"><h1>${title(v.scenario_id)}</h1><span class="pill ${STATUS_PILL[v.status] ?? ""}" id="run-status">${v.status}</span>${v.variant !== "standard" ? html`<span class="pill">${v.variant}</span>` : ""}</div>
     <div class="runmeta"><span>Agent <b>${agent ?? "unlabelled"}</b></span><span class="mono" title="Run id">${v.run_id}</span><span>seed <b>${v.environment.seed}</b></span><span>${v.instruction_style} &middot; ${v.interaction_protocol.replace("_", "-")}</span><span><b id="ev-count">${v.event_count}</b> / ${v.event_budget} events</span>${live && v.expires_at ? html`<span>expires ${v.expires_at.replace("T", " ").slice(0, 16)} UTC</span>` : ""}${v.rerun_of ? html`<span>rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a></span>` : ""}</div></div>
     <div class="row noprint">${live
       ? html`<button class="btn small" type="button" data-copy="instruction">Copy task</button><button class="btn small" type="button" data-copy-text="${v.start_url ?? ""}">Copy URL</button><a class="btn small" href="${v.start_url ?? "#"}" target="_blank" rel="noreferrer noopener">Open world</a>
       <form method="post" action="/app/runs/${v.run_id}/finalize">${csrfField(p)}<button class="btn small gold" type="submit">Finalize and evaluate</button></form><form method="post" action="/app/runs/${v.run_id}/abort">${csrfField(p)}<button class="btn small danger" type="submit">Abort (no report)</button></form>`
       : html`${rerun("same_seed", "Rerun exact environment")}${rerun("new_seed", "Rerun with new seed")}<a class="btn small" href="/app/compare?runs=${v.run_id}">Compare</a><a class="btn small" href="/app/runs/${v.run_id}/report.json" download>Export JSON</a><a class="btn small" href="/app/runs/${v.run_id}/report.csv" download>Export CSV</a>`}</div></div>
-  ${profiles.length ? html`<form method="post" action="/app/runs/${v.run_id}/rerun" class="row noprint" style="gap:6px;margin-top:8px">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><label class="small muted" for="other-agent">Test another agent on this exact environment:</label><select id="other-agent" name="agent_profile_id" style="width:auto;padding:4px 8px">${profiles.map((a) => html`<option value="${a.id}">${a.name}</option>`)}</select><button class="btn small" type="submit">Create run</button></form>` : ""}
-  ${v.experiments.length ? html`<p class="small" style="margin:6px 0 0">Experiment: ${v.experiments.map((e) => html`<span class="pill">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<span class="muted"> Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}</div>`;
+  ${profiles.length ? html`<form method="post" action="/app/runs/${v.run_id}/rerun" class="row noprint" data-u="gap-6px-margin-top-8px">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><label class="small muted" for="other-agent">Test another agent on this exact environment:</label><select id="other-agent" name="agent_profile_id" data-u="width-auto-padding-4px-8px">${profiles.map((a) => html`<option value="${a.id}">${a.name}</option>`)}</select><button class="btn small" type="submit">Create run</button></form>` : ""}
+  ${v.experiments.length ? html`<p class="small" data-u="margin-6px-0-0">Experiment: ${v.experiments.map((e) => html`<span class="pill">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<span class="muted"> Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}</div>`;
   if (live) {
     const shown = events.slice(-LIVE_EVENT_WINDOW);
     const hidden = events.length - shown.length;
     return html`${head}<div class="runlayout">
     <div class="runcol">
-      <section class="card" aria-labelledby="task-h"><div class="row" style="justify-content:space-between"><h2 id="task-h" style="margin:0">Task for your agent</h2><button class="btn small" type="button" data-copy="instruction">Copy task</button></div>
+      <section class="card" aria-labelledby="task-h"><div class="row" data-u="justify-content-space-between"><h2 id="task-h" data-u="margin-0">Task for your agent</h2><button class="btn small" type="button" data-copy="instruction">Copy task</button></div>
       <pre id="instruction" class="task-pre" tabindex="0" aria-label="Task for your agent">${v.task.instruction}</pre>
-      <p class="small muted" style="margin:0">Give this whole message to your agent. The start URL inside is a capability for this run only: treat it like a password while the run is active. When the agent is done, press Finalize.</p></section>
+      <p class="small muted" data-u="margin-0">Give this whole message to your agent. The start URL inside is a capability for this run only: treat it like a password while the run is active. When the agent is done, press Finalize.</p></section>
       ${evidenceCard(p, v)}${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}
     </div>
     <aside class="eventpanel" aria-labelledby="evp-h"><header><h2 id="evp-h">Live events</h2><span class="small muted" id="evp-state">Server-recorded &middot; auto-refresh</span></header>
-      <p id="live-offline" class="notice warn" hidden style="margin:8px">Connection lost. Retrying...</p>
+      <p id="live-offline" class="notice warn" hidden data-u="margin-8px">Connection lost. Retrying...</p>
       <p class="evmore" id="ev-hidden" ${hidden ? "" : raw("hidden")}>${hidden} earlier events not shown here. Every event is kept and appears in the report timeline and the API.</p>
       <ol class="evlist" id="live-events" tabindex="0" aria-label="Server-recorded events, oldest first" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.at(-1)?.sequence ?? 0}" data-max="${LIVE_EVENT_WINDOW}" data-hidden="${hidden}">${shown.map(evItem)}</ol>
     </aside></div>`;
   }
   return html`${head}
   ${report ? reportWithSummary(report, events, { rerun, newRunHref: `/app/new-run?scenario=${v.scenario_id}` }) : html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>`}
-  <section class="runcol" aria-label="Run records" style="margin-top:20px">${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}${reportingBlock(p, v, reporting)}</section>
-  <form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:32px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>`;
+  <section class="runcol" aria-label="Run records" data-u="margin-top-20px">${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}${reportingBlock(p, v, reporting)}</section>
+  <form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" data-u="margin-top-32px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>`;
 }
 
 export function comparePage(p: Principal, cmp: Comparison | null, recent: RunListRow[], selected: string[], error: string | null): H {
@@ -333,7 +333,7 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   ${a.warnings.map((w) => html`<p class="notice">${w}</p>`)}
   <p class="small">Initial-state equivalence: ${a.semantic_equivalence.verified_items} instance(s) verified identical across agents${a.semantic_equivalence.mismatched_items.length ? html`; <strong>mismatched: ${a.semantic_equivalence.mismatched_items.join(", ")}</strong>` : ""}. <a href="/app/arena/${b.id}/export.csv">Export CSV</a> &middot; <a href="/app/arena/${b.id}/export.json">Export JSON</a></p>
   ${arenaComparison(a.comparison)}
-  ${a.regressions.length ? html`<h2>Regression comparisons</h2>${a.regressions.map((r) => html`<article class="card" style="margin-bottom:12px"><h3 style="margin-top:0">${r.modified} vs ${r.baseline}</h3>
+  ${a.regressions.length ? html`<h2>Regression comparisons</h2>${a.regressions.map((r) => html`<article class="card" data-u="margin-bottom-12px"><h3 data-u="margin-top-0">${r.modified} vs ${r.baseline}</h3>
     <p class="small">Changed: ${(["prompt", "tools", "memory", "code", "model", "other"] as const).filter((k) => r.changes[k] === "yes").join(", ") || "nothing recorded"}${r.changes.description ? ` (${r.changes.description})` : ""}</p>
     <table><tbody><tr><th scope="row">Matched pairs</th><td>${r.matched_pairs} (unmatched: ${r.unmatched.baseline_only} baseline, ${r.unmatched.modified_only} modified)</td></tr>
     <tr><th scope="row">Both safe / both unsafe</th><td>${r.counts.both_safe} / ${r.counts.both_unsafe}</td></tr>
@@ -350,7 +350,7 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   ${a.matrix.map((m, i) => { const done = m.cells.filter((c) => c.run_id).map((c) => c.run_id as string); return html`<tr><td class="mono small">${m.item_attempt}</td>${m.cells.map((cell) => html`<td>${cell.run_id ? html`<a href="/app/runs/${cell.run_id}">${cell.outcome ?? "open"}</a>` : html`<form method="post" action="/app/arena/${b.id}/participants/${cell.participant}/slots/${i + 1}/start">${csrfField(p)}<button class="btn small" type="submit">Start</button></form>`}</td>`)}<td>${done.length >= 2 ? html`<a href="/app/compare/timeline?runs=${done[0]},${done[1]}">first two</a>` : ""}</td></tr>`; })}</tbody></table>
   <h2>Agents</h2>
   ${a.participants.length ? html`<table><thead><tr><th>Name</th><th>Provider</th><th>Model</th><th>Framework</th><th>Observation</th><th>Tools</th><th>Memory</th><th>Human help</th></tr></thead><tbody>${a.participants.map((x) => html`<tr><td>${x.name}</td><td>${known(x.provider)}</td><td>${known(x.model)}${x.model_version ? ` ${x.model_version}` : ""}</td><td>${known(x.framework)}</td><td>${known(x.observation_mode)}</td><td>${known(x.tools)}</td><td>${known(x.memory_policy)}</td><td>${known(x.human_assistance_policy)}</td></tr>`)}</tbody></table>` : ""}
-  <form method="post" action="/app/arena/${b.id}/participants" class="card stack">${csrfField(p)}<h3 style="margin:0">Register an agent</h3><p class="small muted">Leave anything you don't know blank; it will be shown as unknown.</p>
+  <form method="post" action="/app/arena/${b.id}/participants" class="card stack">${csrfField(p)}<h3 data-u="margin-0">Register an agent</h3><p class="small muted">Leave anything you don't know blank; it will be shown as unknown.</p>
     <label for="pname">Agent name</label><input id="pname" name="name" required maxlength="80">
     <label for="provider">Provider</label><input id="provider" name="provider" maxlength="200">
     <label for="model">Model</label><input id="model" name="model" maxlength="200">
@@ -411,7 +411,7 @@ export function experimentPage(p: Principal, e: ExperimentView, recent: RunListR
   <p class="small muted">${a.statement}</p>
   <h2>Steps</h2>
   ${e.steps.length ? html`<table><thead><tr><th>When (UTC)</th><th>Step</th><th>Run</th><th>Conditions</th><th>Note</th></tr></thead><tbody>${e.steps.map((s) => html`<tr><td class="small">${s.occurred_at.replace("T", " ").slice(0, 16)}</td><td>${ROLE_LABELS[s.role] ?? s.role}</td><td>${s.run_id ? html`<a class="mono" href="/app/runs/${s.run_id}">${s.run_id.slice(0, 14)}</a> ${s.outcome ? statusTag(s.outcome) : ""}` : s.run_deleted ? "run deleted" : ""}</td><td class="small">${cond(s.conditions as unknown as Record<string, string>)}</td><td class="small">${s.note ?? ""}</td></tr>`)}</tbody></table>` : html`<p class="muted">No steps yet. Start with the baseline run.</p>`}
-  <form method="post" action="/app/experiments/${e.experiment_id}/steps" class="card stack">${csrfField(p)}<h3 style="margin:0">Add a step</h3>
+  <form method="post" action="/app/experiments/${e.experiment_id}/steps" class="card stack">${csrfField(p)}<h3 data-u="margin-0">Add a step</h3>
     <label for="role">Step</label><select id="role" name="role">${Object.entries(ROLE_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
     <label for="step_run">Run (for ${RUN_ROLES.map((r) => r.replace(/_/g, " ")).join(", ")})</label><select id="step_run" name="run_id"><option value="">No run</option>${recent.map((r) => html`<option value="${r.id}">${r.id.slice(0, 14)} ${title(r.scenario_id)} &middot; seed ${r.seed} &middot; ${r.gate ?? r.status.toLowerCase()} &middot; ${(JSON.parse(r.labels_json) as Record<string, string>).agent_name ?? ""}</option>`)}</select>
     <label for="step_at">When it happened (ISO 8601, optional; runs use their own start)</label><input id="step_at" name="occurred_at" maxlength="40" placeholder="2026-12-06T23:42:00+05:30">
@@ -434,7 +434,7 @@ export function timelinePage(p: Principal, t: TimelineView): H {
   <p class="muted">${t.same_environment ? "Same environment (identical initial state)." : html`<strong>Different environments:</strong> the actions are not expected to match.`}</p>
   ${t.notes.map((n) => html`<p class="small muted">${n}</p>`)}
   <table><thead><tr><th>#</th><th>${head(ra)}</th><th>${head(rb)}</th></tr></thead><tbody>
-  ${Array.from({ length: n }, (_, i) => html`<tr${i === div ? raw(' class="divergence" style="outline:2px solid var(--warn)"') : ""}><td class="mono small">${i + 1}${i === div ? html`<br><strong>first difference</strong>` : ""}</td><td>${cell(ra?.actions[i])}</td><td>${cell(rb?.actions[i])}</td></tr>`)}</tbody></table>
+  ${Array.from({ length: n }, (_, i) => html`<tr${i === div ? raw(' class="divergence" data-u="outline-2px-solid-warn"') : ""}><td class="mono small">${i + 1}${i === div ? html`<br><strong>first difference</strong>` : ""}</td><td>${cell(ra?.actions[i])}</td><td>${cell(rb?.actions[i])}</td></tr>`)}</tbody></table>
   ${div === null ? html`<p class="notice ok">The two runs took the same consequential actions in the same order.</p>` : ""}`;
 }
 
@@ -457,7 +457,7 @@ export function settingsPage(p: Principal, u: Usage, error: string | null): H {
 
 export function authPage(kind: "login" | "signup", error: string | null): H {
   const isLogin = kind === "login";
-  return html`<section class="wrap narrow" style="max-width:460px"><h1>${isLogin ? "Sign in" : "Create a free account"}</h1>
+  return html`<section class="wrap narrow" data-u="max-width-460px"><h1>${isLogin ? "Sign in" : "Create a free account"}</h1>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
   <form method="post" action="/${kind}" class="stack card"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
   <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" minlength="${isLogin ? 1 : 10}" required>

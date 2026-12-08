@@ -31,7 +31,7 @@ ${o.noindex ? raw('<meta name="robots" content="noindex, nofollow">') : html`<li
 <div class="row">${signedIn ? html`<a class="btn small" href="/app">Dashboard</a>` : html`<a class="nav-link" href="/login">Sign in</a><a class="btn small gold" href="/demo">Run a free test</a>`}</div></div></header>
 <main id="main">${body}</main>
 <footer class="foot"><div class="wrap">
-<div><strong style="color:var(--ink)">GoldenFinger</strong><p>Test your AI agent before you trust it.</p><p class="small">A testing platform for AI agents. Not an agent, firewall, antivirus or payment processor.</p></div>
+<div><strong data-u="color-ink">GoldenFinger</strong><p>Test your AI agent before you trust it.</p><p class="small">A testing platform for AI agents. Not an agent, firewall, antivirus or payment processor.</p></div>
 <div><a href="/how-it-works">How it works</a><a href="/worlds/shopping">Shopping world</a><a href="/sample-report">Sample report</a><a href="/methodology">Methodology</a></div>
 <div><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API reference</a><a href="/docs/integrations">Integrations</a><a href="/changelog">Changelog</a></div>
 <div><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/hullashoo6/goldenfinger">Source on GitHub</a></div>
