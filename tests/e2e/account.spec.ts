@@ -30,7 +30,7 @@ test("authenticated user: create run with labels, shop, rerun, compare, export, 
   const [csv] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export CSV" }).click()]);
   expect(csv.suggestedFilename()).toMatch(/findings\.csv$/);
 
-  await page.getByRole("button", { name: "Rerun same environment" }).click();
+  await page.getByRole("button", { name: "Rerun exact environment" }).click();
   await expect(page.getByText(/rerun of/)).toBeVisible();
   const rerunText = (await page.locator("#instruction").textContent()) ?? "";
   const t2 = { runUrl: page.url(), ...parseInstruction(rerunText) };

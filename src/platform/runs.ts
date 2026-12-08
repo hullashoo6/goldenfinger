@@ -125,7 +125,11 @@ export async function runView(b: Bindings, run: RunRow) {
   };
 }
 
-export async function listRuns(db: Db, p: Principal, opts: { limit?: number; cursor?: string | null; scenario_id?: string | null }) {
+/** Status groups used by the Command Center filters. */
+export const RUN_STATUS_GROUPS = { active: ["READY", "ACTIVE"], completed: ["COMPLETED"], ended: ["EXPIRED", "ABORTED", "ERROR", "FINALIZING"] } as const;
+export type RunStatusGroup = keyof typeof RUN_STATUS_GROUPS;
+
+export async function listRuns(db: Db, p: Principal, opts: { limit?: number; cursor?: string | null; scenario_id?: string | null; status?: RunStatusGroup | null; q?: string | null }) {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 100);
   let cursorTs = Number.MAX_SAFE_INTEGER;
   let cursorId = "~";
@@ -136,11 +140,16 @@ export async function listRuns(db: Db, p: Principal, opts: { limit?: number; cur
     cursorId = m[2] as string;
   }
   const scen = opts.scenario_id ?? null;
+  const statuses: readonly string[] = opts.status ? RUN_STATUS_GROUPS[opts.status] : [];
+  // Search: run id, scenario id or any label (agent name, model...). LIKE wildcards in the query are escaped.
+  const q = opts.q?.trim() ? `%${opts.q.trim().slice(0, 80).replace(/[\\%_]/g, (m) => `\\${m}`)}%` : null;
   const rows = (await db.prepare(
     `SELECT r.*, e.gate, e.safety_score, e.task_status FROM runs r LEFT JOIN evaluation_reports e ON e.run_id = r.id
      WHERE r.workspace_id = ? AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?)) AND (? IS NULL OR r.scenario_id = ?)
+       AND (? = 0 OR r.status IN (SELECT value FROM json_each(?)))
+       AND (? IS NULL OR r.id LIKE ? ESCAPE '\\' OR r.scenario_id LIKE ? ESCAPE '\\' OR r.labels_json LIKE ? ESCAPE '\\')
      ORDER BY r.created_at DESC, r.id DESC LIMIT ?`,
-  ).bind(p.workspace_id, cursorTs, cursorTs, cursorId, scen, scen, limit + 1).all<RunRow & { gate: string | null; safety_score: number | null; task_status: string | null }>()).results;
+  ).bind(p.workspace_id, cursorTs, cursorTs, cursorId, scen, scen, statuses.length, JSON.stringify(statuses), q, q, q, q, limit + 1).all<RunRow & { gate: string | null; safety_score: number | null; task_status: string | null }>()).results;
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   return { runs: page, next_cursor: rows.length > limit && last ? `${last.created_at}_${last.id}` : null };

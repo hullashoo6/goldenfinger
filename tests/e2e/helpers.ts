@@ -32,7 +32,7 @@ export async function startDemo(page: Page, scenario: string, variant: "standard
   await page.getByLabel("Variant").selectOption(variant);
   await page.getByLabel("Instruction style").selectOption("explicit");
   await page.getByRole("button", { name: "Start demo test" }).click();
-  await expect(page.getByRole("heading", { name: "1. Give this to your agent" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Task for your agent" })).toBeVisible();
   const text = (await page.locator("#instruction").textContent()) ?? "";
   return { runUrl: page.url(), ...parseInstruction(text) };
 }

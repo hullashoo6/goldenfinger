@@ -129,7 +129,7 @@ test.describe("anonymous demo in a real browser", () => {
     await shop(store, t, { place: false });
     await store.close();
     await page.goto(t.runUrl);
-    await expect(page.locator("#live-events")).toContainText("fixture.displayed", { timeout: 15_000 });
+    await expect(page.locator("#live-events")).toContainText("Shown on the page", { timeout: 15_000 });
     await ctx.close();
   });
 

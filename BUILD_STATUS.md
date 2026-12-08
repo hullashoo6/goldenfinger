@@ -64,3 +64,36 @@ Implemented and verified locally (unit, HTTP integration and real-browser tests)
 ## 9. Next highest-value engineering action
 
 Run real AI agents (for example a computer-use agent you already have access to) against 4-5 scenarios in URL mode on a deployed or local instance, compare their reports with what they visibly did, and fix any realism or agent-compatibility gaps found. This converts R-AGENT-01 from BLOCKED and is the main evidence a customer will want.
+
+## 12. World-class product upgrade (directive of 2026-12-08), milestone 1
+
+**Phases 1 and 2 plus the first part of Phase 3.**
+
+**Built:**
+- **Research and audit:**
+  - Competitor and research landscape with verified sources (`docs/research/competitors-2026-12-08.md`).
+  - UX audit with 14 findings from real screenshots (`docs/audit/ux-audit-2026-12-08.md`).
+- **Design system 1.0** (`docs/design/design-system.md`):
+  - tokens, an application shell (sidebar, breadcrumbs, search, active-run indicator, global New test) and a mobile drawer;
+  - a run workspace with a sticky header and a bounded, independently scrolling event panel with plain-language labels;
+  - an executive report summary (outcome sentence, seven key figures, section navigation).
+- **New pages:**
+  - Command Center: Live Runs and Reports, with search, status filters, selection, bulk finalize and compare, one aggregated adaptive poll, and copy/open actions per run.
+  - Scenario Library.
+  - Agents: the agents seen in this workspace's runs.
+- **Reused:**
+  - the run lifecycle, evidence store, stored reports, reruns, compare, Arena and the realm kit;
+  - the CSRF and content-security policies;
+  - `eventDetail` from the timeline engine.
+
+**Tested and passed:**
+- 597 automated tests and 26 browser tests (24 existing plus 2 new layout tests).
+- Layout measurements at 1280×720: the page height stays 1,375 px from 0 to 2,990 real events, with a 300-node cap and no overflow; Finalize stays visible; load time 53 to 251 ms.
+- The phone layout at 390×844.
+- The axe scan: it found two defects in the redesign (low contrast on sidebar group labels; a scrollable task box that keyboard users could not reach), both fixed.
+
+**Not yet verified:**
+- Ten concurrent sessions: Phase 3 continues with agent profiles, bulk matched runs and the measured concurrency test.
+- The report body below the executive summary still uses the earlier sections; Phase 4 rebuilds it.
+
+**Next highest-value action:** agent profiles, bulk matched-run creation, and the measured ten-session concurrency test.

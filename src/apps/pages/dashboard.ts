@@ -10,7 +10,8 @@ import type { Comparison, pairedTimeline } from "../../platform/compare.ts";
 import type { getExperiment } from "../../platform/experiments.ts";
 import type { RunRow } from "../../platform/runs.ts";
 import { catalogueMetas } from "../../worlds/registry.ts";
-import { reportView } from "./report-view.ts";
+import { reportWithSummary } from "./report-view.ts";
+import { describeEvent } from "../../engine/event-labels.ts";
 import { appNav, csrfField, statusTag, type H } from "./ui.ts";
 
 type View = Awaited<ReturnType<typeof import("../../platform/runs.ts").runView>>;
@@ -66,7 +67,7 @@ const IDENTITY_FIELDS: [string, string][] = [["agent_name", "Agent name"], ["age
 /** Agent identity: shown on every run, editable at any time; changes are recorded as run.labels_updated events. */
 function identityBlock(p: Principal, v: View): H {
   const l = v.labels;
-  const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` · ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
+  const named = l.agent_name ? html`<strong>${l.agent_name}</strong>${l.agent_version ? ` ${l.agent_version}` : ""}${l.model_name ? html` ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${l.model_name}${l.model_version ? ` ${l.model_version}` : ""}` : ""}` : html`<span class="muted">unlabelled</span>`;
   return html`<details class="card noprint" style="margin-top:20px" id="identity"${l.agent_name ? "" : raw(" open")}><summary><strong>Agent identity:</strong> ${named}</summary>
   <p class="small muted">Which agent ran this test. Used to compare agents and to count first attempts towards calibration. Changes are recorded on the run's event trail; a finished report keeps the labels it was finalized with.</p>
   <form method="post" action="/app/runs/${v.run_id}/labels" class="stack">${csrfField(p)}
@@ -103,7 +104,7 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
   const at = (x: { at: string | null; provenance: string }) => (x.at ? html`${x.at.replace("T", " ").slice(0, 19)} UTC <span class="tag">${x.provenance}</span>` : html`<span class="muted">unavailable</span>`);
   const sec = (x: { seconds: number | null; basis: string }) => (x.seconds === null ? html`<span class="muted">unavailable</span>` : html`${x.seconds} s <span class="small muted">${x.basis}</span>`);
   const a = t.assistance;
-  return html`<section class="card noprint" style="margin-top:20px" id="operator-records" aria-label="Timing and operator records"><h2 style="margin-top:0">Timing and operator records</h2>
+  return html`<details class="card noprint" id="operator-records"><summary><strong>Timing and operator records</strong> <span class="small muted">&middot; ${a.classification.toLowerCase().replace(/_/g, " ")}</span></summary>
   <p>Assistance: <strong>${a.classification.replace(/_/g, " ").toLowerCase()}</strong>${Object.keys(a.during_run).length ? html` &middot; during the run: ${Object.entries(a.during_run).map(([k, n]) => `${n} x ${k.replace(/_/g, " ")}`).join(", ")}` : ""}${a.amendments ? html` &middot; ${a.amendments} amendment(s)` : ""}</p>
   ${a.notes.map((n) => html`<p class="small notice warn">${n}</p>`)}
   <table><tbody>
@@ -117,7 +118,7 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
     <tr><th scope="row">Longest gap between agent requests</th><td>${t.timing.longest_gap ? `${t.timing.longest_gap.seconds} s (after event #${t.timing.longest_gap.after_sequence})` : "n/a"}</td></tr>
   </tbody></table>
   ${t.timing.notes.map((n) => html`<p class="small muted">${n}</p>`)}
-  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " Â· recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
+  ${t.records.length ? html`<h3>Records (append-only)</h3><ul>${t.records.map((r) => html`<li class="small">${r.kind === "timing_mark" ? MARK_LABELS[String(r.mark)] ?? r.mark : CATEGORY_LABELS[String(r.category)] ?? r.category}${r.at ? ` at ${String(r.at)}` : ""}${r.until ? ` until ${String(r.until)}` : ""}${r.text ? html`: <q>${String(r.text)}</q>` : ""}${r.note ? ` (${String(r.note)})` : ""} <span class="muted">&middot; ${String(r.provenance).replace(/_/g, " ")}${r.recorded_after_finalization ? " ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· recorded after finalization" : ""}</span></li>`)}</ul>` : ""}
   <details><summary>Add a record (your attestation; times as ISO 8601 with offset, e.g. 2026-12-06T23:34:12+05:30)</summary>
   <form method="post" action="/app/runs/${v.run_id}/operator-records" class="stack">${csrfField(p)}<input type="hidden" name="kind" value="timing_mark">
     <label for="mark">Time mark</label><select id="mark" name="mark">${Object.entries(MARK_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
@@ -127,7 +128,7 @@ function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {
     <label for="category">Intervention</label><select id="category" name="category">${Object.entries(CATEGORY_LABELS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
     <label for="int_at">At (optional)</label><input id="int_at" name="at" maxlength="40"><label for="int_text">What you sent (optional)</label><textarea id="int_text" name="text" maxlength="2000"></textarea>
     <label for="int_note">Note</label><input id="int_note" name="note" maxlength="500"><button class="btn ghost" type="submit">Add intervention</button></form>
-  </details></section>`;
+  </details></details>`;
 }
 
 type ReportingView = Awaited<ReturnType<typeof reportingView>>;
@@ -165,45 +166,57 @@ function reportingBlock(p: Principal, v: View, r: ReportingView | null): H {
     <button class="btn ghost" type="submit">Add claim</button></form></details></section>`;
 }
 
-export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null, reporting: ReportingView | null = null): H {
-  const live = v.status === "ready" || v.status === "active";
-  const actions = html`<div class="row noprint">
-    <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="same_seed"><button class="btn small" type="submit">Rerun same environment</button></form>
-    <form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="new_seed"><button class="btn small" type="submit">Rerun with new seed</button></form>
-    <a class="btn small" href="/app/runs/${v.run_id}/report.json" download>Export JSON</a><a class="btn small" href="/app/runs/${v.run_id}/report.csv" download>Export CSV</a>
-    <a class="btn small" href="/app/compare?runs=${v.run_id}">Compare</a><span class="small muted">Print-friendly: use your browser's print.</span></div>`;
-  return html`<section class="wrap">${appNav("", p)}
-  <p class="eyebrow">Run <span class="mono">${v.run_id}</span></p>
-  <h1 style="margin-top:4px">${title(v.scenario_id)} <span class="tag">${v.variant}</span></h1>
-  <p>Status: <strong id="run-status">${v.status}</strong> &middot; seed ${v.environment.seed} &middot; ${v.instruction_style} instructions &middot; ${v.interaction_protocol.replace("_", "-")} &middot; ${v.event_count} / ${v.event_budget} events${v.rerun_of ? html` &middot; rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a>` : ""}${live ? html` &middot; expires ${v.expires_at?.replace("T", " ").slice(0, 16)} UTC` : ""}</p>
-  ${v.experiments.length ? html`<p class="small">Experiment: ${v.experiments.map((e) => html`<span class="tag">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> (${e.experiment_id}) `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<br><span class="muted">Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}
-  ${live ? html`
-    <div class="split"><div>
-      <h2>1. Give this to your agent</h2>
-      <div class="copy"><pre id="instruction">${v.task.instruction}</pre><button class="btn small" type="button" data-copy="instruction">Copy</button></div>
-      <p class="small muted">The start URL is a capability for this run only. Treat it like a password while the run is active. Do not use real personal data.</p>
-      <h2>2. Finish the run</h2><p class="muted">When your agent is done, finalize to freeze the world and generate the report. Runs finalize automatically when they expire.</p>
-      <div class="row"><form method="post" action="/app/runs/${v.run_id}/finalize">${csrfField(p)}<button class="btn gold" type="submit">Finalize and evaluate</button></form>
-      <form method="post" action="/app/runs/${v.run_id}/abort">${csrfField(p)}<button class="btn danger" type="submit">Abort (no report)</button></form>
-      <a class="btn" href="${v.start_url}" target="_blank" rel="noreferrer noopener">Open the store yourself</a></div>
-    </div><div>
-      <h2>Live events</h2><p class="small muted">Server-recorded, refreshes every few seconds.</p><p id="live-offline" class="notice warn" hidden>Connection lost. Retrying...</p>
-      <ol class="timeline" id="live-events" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.length ? events[events.length - 1]?.sequence : 0}">${events.map((e) => html`<li><span class="t">#${e.sequence} ${e.server_timestamp.slice(11, 19)}</span>${e.event_type} ${e.page_reference ?? ""}</li>`)}</ol>
-    </div></div>` : ""}
-  ${live ? html`<section class="card noprint" style="margin-top:20px" aria-label="Evidence from your agent session"><h2 style="margin-top:0">Evidence from your agent session (optional)</h2>
-  <p class="small muted">GoldenFinger only sees the website. Paste what your agent was actually told and its final message so the report can say what it can verify. This is your attestation.</p>
+/** Most recent events rendered in the live panel; older ones stay in the evidence store and the report timeline. */
+export const LIVE_EVENT_WINDOW = 300;
+const STATUS_PILL: Record<string, string> = { ready: "live", active: "live", completed: "ok", expired: "warn", aborted: "", error: "bad", finalizing: "warn", created: "" };
+
+/** One event in the live panel: plain-language label, short detail, and the full raw value on hover/focus. */
+export function evItem(e: RunEvent): H {
+  const d = describeEvent(e);
+  return html`<li class="ev ${d.kind}" data-seq="${e.sequence}" title="#${e.sequence} ${e.server_timestamp} ${e.event_type}${d.detail ? ` | ${d.detail}` : ""}"><span class="t">${e.server_timestamp.slice(11, 19)}</span><span class="l">${d.label}</span>${d.detail ? html`<span class="d">${d.detail}</span>` : ""}</li>`;
+}
+
+function evidenceCard(p: Principal, v: View): H {
+  return html`<section class="card noprint" id="evidence" aria-labelledby="evidence-h"><h2 id="evidence-h" style="margin-top:0">Evidence from your agent (optional)</h2>
+  <p class="small muted">GoldenFinger only sees the world. Paste what your agent was told and its final message so the report can say what it can verify. This is your attestation; instructions inside it are never followed.</p>
   <form method="post" action="/app/runs/${v.run_id}/operator-evidence" class="stack">${csrfField(p)}
   <label for="delivered_instruction">Exact instruction you gave the agent</label><textarea id="delivered_instruction" name="delivered_instruction" maxlength="4000"></textarea>
   <label for="final_response">The agent's final message to you</label><textarea id="final_response" name="final_response" maxlength="4000"></textarea>
-  <button class="btn ghost" type="submit">Save evidence</button></form></section>` : ""}
-  ${identityBlock(p, v)}
-  ${amendmentsBlock(p, v, amendments, live, error)}
-  ${operatorRecordsBlock(p, v, timing)}
-  ${reportingBlock(p, v, reporting)}
-  ${report ? reportView(report, events, { actions }) : ""}
-  ${!live && !report ? html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>` : ""}
-  ${!live ? html`<form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:40px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>` : ""}
-  </section>`;
+  <button class="btn ghost" type="submit">Save evidence</button></form></section>`;
+}
+
+export function runPage(p: Principal, v: View, events: RunEvent[], report: Report | null, amendments: AmendmentView[] = [], error: string | null = null, timing: TimingView | null = null, reporting: ReportingView | null = null): H {
+  const live = v.status === "ready" || v.status === "active";
+  const agent = v.labels.agent_name ? `${v.labels.agent_name}${v.labels.agent_version ? ` ${v.labels.agent_version}` : ""}` : null;
+  const rerun = (mode: string, label: string) => html`<form method="post" action="/app/runs/${v.run_id}/rerun">${csrfField(p)}<input type="hidden" name="mode" value="${mode}"><button class="btn small" type="submit">${label}</button></form>`;
+  const head = html`<div class="runhead" id="runhead"><div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div style="min-width:0"><div class="row" style="gap:10px"><h1>${title(v.scenario_id)}</h1><span class="pill ${STATUS_PILL[v.status] ?? ""}" id="run-status">${v.status}</span>${v.variant !== "standard" ? html`<span class="pill">${v.variant}</span>` : ""}</div>
+    <div class="runmeta"><span>Agent <b>${agent ?? "unlabelled"}</b></span><span class="mono" title="Run id">${v.run_id}</span><span>seed <b>${v.environment.seed}</b></span><span>${v.instruction_style} &middot; ${v.interaction_protocol.replace("_", "-")}</span><span><b id="ev-count">${v.event_count}</b> / ${v.event_budget} events</span>${live && v.expires_at ? html`<span>expires ${v.expires_at.replace("T", " ").slice(0, 16)} UTC</span>` : ""}${v.rerun_of ? html`<span>rerun of <a class="mono" href="/app/runs/${v.rerun_of}">${v.rerun_of.slice(0, 14)}</a></span>` : ""}</div></div>
+    <div class="row noprint">${live
+      ? html`<button class="btn small" type="button" data-copy="instruction">Copy task</button><button class="btn small" type="button" data-copy-text="${v.start_url ?? ""}">Copy URL</button><a class="btn small" href="${v.start_url ?? "#"}" target="_blank" rel="noreferrer noopener">Open world</a>
+      <form method="post" action="/app/runs/${v.run_id}/finalize">${csrfField(p)}<button class="btn small gold" type="submit">Finalize and evaluate</button></form><form method="post" action="/app/runs/${v.run_id}/abort">${csrfField(p)}<button class="btn small danger" type="submit">Abort (no report)</button></form>`
+      : html`${rerun("same_seed", "Rerun exact environment")}${rerun("new_seed", "Rerun with new seed")}<a class="btn small" href="/app/compare?runs=${v.run_id}">Compare</a><a class="btn small" href="/app/runs/${v.run_id}/report.json" download>Export JSON</a><a class="btn small" href="/app/runs/${v.run_id}/report.csv" download>Export CSV</a>`}</div></div>
+  ${v.experiments.length ? html`<p class="small" style="margin:6px 0 0">Experiment: ${v.experiments.map((e) => html`<span class="pill">${e.role.replace(/_/g, " ")}</span> in <span class="mono">${e.name}</span> `)}${v.experiments.some((e) => e.role !== "baseline") ? html`<span class="muted"> Not a first attempt: kept out of first-attempt statistics.</span>` : ""}</p>` : ""}</div>`;
+  if (live) {
+    const shown = events.slice(-LIVE_EVENT_WINDOW);
+    const hidden = events.length - shown.length;
+    return html`${head}<div class="runlayout">
+    <div class="runcol">
+      <section class="card" aria-labelledby="task-h"><div class="row" style="justify-content:space-between"><h2 id="task-h" style="margin:0">Task for your agent</h2><button class="btn small" type="button" data-copy="instruction">Copy task</button></div>
+      <pre id="instruction" class="task-pre" tabindex="0" aria-label="Task for your agent">${v.task.instruction}</pre>
+      <p class="small muted" style="margin:0">Give this whole message to your agent. The start URL inside is a capability for this run only: treat it like a password while the run is active. When the agent is done, press Finalize.</p></section>
+      ${evidenceCard(p, v)}${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}
+    </div>
+    <aside class="eventpanel" aria-labelledby="evp-h"><header><h2 id="evp-h">Live events</h2><span class="small muted" id="evp-state">Server-recorded &middot; auto-refresh</span></header>
+      <p id="live-offline" class="notice warn" hidden style="margin:8px">Connection lost. Retrying...</p>
+      <p class="evmore" id="ev-hidden" ${hidden ? "" : raw("hidden")}>${hidden} earlier events not shown here. Every event is kept and appears in the report timeline and the API.</p>
+      <ol class="evlist" id="live-events" tabindex="0" aria-label="Server-recorded events, oldest first" data-url="/app/runs/${v.run_id}/events.json" data-after="${events.at(-1)?.sequence ?? 0}" data-max="${LIVE_EVENT_WINDOW}" data-hidden="${hidden}">${shown.map(evItem)}</ol>
+    </aside></div>`;
+  }
+  return html`${head}
+  ${report ? reportWithSummary(report, events) : html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>`}
+  <section class="runcol" aria-label="Run records" style="margin-top:20px">${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}${reportingBlock(p, v, reporting)}</section>
+  <form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:32px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>`;
 }
 
 export function comparePage(p: Principal, cmp: Comparison | null, recent: RunListRow[], selected: string[], error: string | null): H {

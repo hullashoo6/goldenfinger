@@ -269,7 +269,7 @@ describe("anonymous demo and dashboard", () => {
     expect(b.cookies.has("gf_anon")).toBe(true);
     const page = await b.get(start.location as string);
     expect(page.status).toBe(200);
-    expect(page.text).toContain("Give this to your agent");
+    expect(page.text).toContain("Task for your agent");
     expect(page.text).toMatch(/Start here: http:\/\/localhost:\d+\/s\//);
     const id = /\/app\/runs\/(run_[0-9a-z]{20})/.exec(start.location as string)?.[1] as string;
     const fin = await b.post(`/app/runs/${id}/finalize`, { _csrf: b.csrf(page.text) });

@@ -12,7 +12,7 @@ import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
 import { RUN_LABEL_KEYS } from "../domain/types.ts";
 import {
-  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, updateRunLabels, WORLDS, type RunRow,
+  abortRun, allEvents, createRun, deleteRun, expireIfDue, finalizeRun, getReport, getRunRow, listEvents, listRuns, ownedRun, rerun, reportCsv, runView, startUrl, updateRunLabels, WORLDS, type RunRow, type RunStatusGroup,
 } from "../platform/runs.ts";
 import { sampleReport } from "../platform/sample.ts";
 import { createAmendment, listAmendments, recordOperatorEvidence } from "../platform/amendments.ts";
@@ -27,9 +27,12 @@ import { openapi } from "./openapi.ts";
 import * as D from "./pages/dashboard.ts";
 import * as M from "./pages/marketing.ts";
 import { reportView } from "./pages/report-view.ts";
-import { page, type H } from "./pages/ui.ts";
+import { appPage, page, type H } from "./pages/ui.ts";
+import { describeEvent } from "../engine/event-labels.ts";
+import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
+import * as W from "./pages/workspace.ts";
 
-type Env = { Bindings: Bindings; Variables: { principal: Principal | null } };
+type Env = { Bindings: Bindings; Variables: { principal: Principal | null; activeRuns?: number } };
 type C = Context<Env>;
 
 const HEADERS: Record<string, string> = {
@@ -81,11 +84,21 @@ export function createControlApp() {
     return null;
   }
   const cookieOpts = (c: C, maxAgeMs: number) => ({ httpOnly: true, secure: isSecure(c.env), sameSite: "Lax" as const, path: "/", maxAge: Math.floor(maxAgeMs / 1000) });
-  const shell = (c: C, title: string, body: H, noindex = false, description?: string) =>
-    page({ title, path: c.req.path, origin: c.env.CONTROL_ORIGIN, principal: c.get("principal"), noindex, ...(description ? { description } : {}) }, body);
+  const shell = (c: C, title: string, body: H, noindex = false, description?: string, crumbs?: [string, string | null][]) => {
+    const p = c.get("principal");
+    // Signed-in /app pages use the application shell; public pages keep the marketing layout.
+    if (p && c.req.path.startsWith("/app")) return appPage({ title, path: c.req.path, principal: p, origin: c.env.CONTROL_ORIGIN, activeRuns: c.get("activeRuns") ?? 0, ...(crumbs ? { crumbs } : {}) }, body);
+    return page({ title, path: c.req.path, origin: c.env.CONTROL_ORIGIN, principal: p, noindex, ...(description ? { description } : {}) }, body);
+  };
 
   app.use("*", async (c, next) => {
-    c.set("principal", c.req.path.startsWith("/api/") || c.req.path.startsWith("/assets/") ? null : await cookiePrincipal(c));
+    const p = c.req.path.startsWith("/api/") || c.req.path.startsWith("/assets/") ? null : await cookiePrincipal(c);
+    c.set("principal", p);
+    // Active-run indicator for the application shell: one indexed count per HTML page view.
+    if (p && c.req.method === "GET" && c.req.path.startsWith("/app") && !/\.(json|csv)$/.test(c.req.path)) {
+      const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM runs WHERE workspace_id = ? AND status IN ('READY','ACTIVE') AND expires_at > ?").bind(p.workspace_id, Date.now()).first<{ n: number }>();
+      c.set("activeRuns", n?.n ?? 0);
+    }
     await next();
   });
 
@@ -246,10 +259,54 @@ export function createControlApp() {
       throw e;
     }
   });
-  app.get("/app/runs", async (c) => {
+  // ------------------------------------------------------------ Command Center, Reports, Library, Agents (workspace 1.0)
+  const statusGroup = (v: string | undefined): RunStatusGroup | null => (v === "active" || v === "completed" || v === "ended" ? v : null);
+  async function commandCenterPage(c: C, title: string, forced: RunStatusGroup | null) {
     const p = requireUser(c);
-    const { runs, next_cursor } = await listRuns(c.env.DB, p, { limit: 25, cursor: c.req.query("cursor") ?? null });
-    return c.html(shell(c, "Runs", D.runsList(p, runs, next_cursor), true));
+    const q = (c.req.query("q") ?? "").slice(0, 80);
+    const explicit = c.req.query("status");
+    // Live Runs opens on Active when anything is running; "all" shows everything.
+    const status = forced ?? (explicit === "all" ? null : statusGroup(explicit) ?? (!q && (c.get("activeRuns") ?? 0) > 0 ? "active" : null));
+    const { runs, next_cursor } = await listRuns(c.env.DB, p, { limit: 50, cursor: c.req.query("cursor") ?? null, status, q: q || null });
+    const live = runs.filter((r) => r.status === "READY" || r.status === "ACTIVE");
+    const urls = Object.fromEntries(await Promise.all(live.map(async (r) => [r.id, await startUrl(c.env, r.id)] as const)));
+    const n = c.req.query("n");
+    const notice = n?.startsWith("finalized-") ? `Finalized ${n.slice(10)} run(s).` : null;
+    return c.html(shell(c, title, W.commandCenter(p, runs, { status, q, title, next: next_cursor, now: Date.now(), urls, last: await lastEvents(c.env.DB, runs.map((r) => r.id)), notice }), true, undefined, [["Workspace", "/app"], [title, null]]));
+  }
+  app.get("/app/runs", (c) => commandCenterPage(c, "Live Runs", null));
+  app.get("/app/reports", (c) => commandCenterPage(c, "Reports", "completed"));
+  /** Aggregated status for many runs in one request (Command Center polling). */
+  app.get("/app/runs/status.json", async (c) => {
+    const p = requireUser(c);
+    return c.json({ now: new Date().toISOString(), runs: await runSnapshots(c.env.DB, p, (c.req.query("ids") ?? "").split(",")) });
+  });
+  app.post("/app/runs/bulk", async (c) => {
+    const p = requireUser(c);
+    if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
+    const body = await c.req.parseBody({ all: true });
+    if (body._csrf !== p.csrf) throw new AppError(403, "csrf", "Your session changed. Reload the page and try again.");
+    const ids = [...new Set((Array.isArray(body.ids) ? body.ids : [body.ids]).filter((x): x is string => typeof x === "string" && /^run_[0-9a-z]{20}$/.test(x)))].slice(0, 20);
+    if (!ids.length) return c.redirect("/app/runs", 303);
+    if (body.action === "compare") return c.redirect(`/app/compare?runs=${ids.join(",")}`, 303);
+    if (body.action !== "finalize") throw new AppError(400, "invalid_request", "Unknown bulk action.");
+    let done = 0;
+    for (const id of ids) {
+      const run = await ownedRun(c.env.DB, p, id).catch(() => null);
+      if (run && (run.status === "READY" || run.status === "ACTIVE")) {
+        await finalizeRun(c.env, run.id, "operator");
+        done++;
+      }
+    }
+    return c.redirect(`/app/runs?status=completed&n=finalized-${done}`, 303);
+  });
+  app.get("/app/library", (c) => {
+    requireUser(c);
+    return c.html(shell(c, "Scenario Library", W.libraryPage(), true));
+  });
+  app.get("/app/agents", async (c) => {
+    const p = requireUser(c);
+    return c.html(shell(c, "Agents", W.agentsPage(await agentsSeen(c.env.DB, p)), true));
   });
   async function loadOwned(c: C): Promise<{ p: Principal; run: RunRow }> {
     const p = requireUser(c);
@@ -265,7 +322,9 @@ export function createControlApp() {
   app.get("/app/runs/:id/events.json", async (c) => {
     const { run } = await loadOwned(c);
     const after = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
-    return c.json({ status: run.status.toLowerCase(), events: await listEvents(c.env.DB, run, after, 200) });
+    const evs = await listEvents(c.env.DB, run, after, 200);
+    // Each event carries its plain-language label (event labels 1.0.0) so the live panel matches the server render.
+    return c.json({ status: run.status.toLowerCase(), event_count: run.event_count, events: evs.map((e) => ({ sequence: e.sequence, server_timestamp: e.server_timestamp, event_type: e.event_type, page_reference: e.page_reference, ...describeEvent(e) })) });
   });
   app.get("/app/runs/:id/report.json", async (c) => {
     const { run } = await loadOwned(c);

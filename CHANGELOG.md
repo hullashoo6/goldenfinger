@@ -39,6 +39,18 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Product upgrade, milestone 1 (2026-12-08):**
+  - **Application shell:**
+    - a sidebar (Overview, Live Runs, Reports, Experiments, Arena, Scenario Library, Agents, Tools, Help);
+    - breadcrumbs, run search, an active-run indicator and a global New test button;
+    - a mobile drawer.
+  - **Run page rebuilt:**
+    - a sticky header with every action;
+    - the task, evidence and records on the left;
+    - a viewport-bounded live event panel on the right, with plain-language labels, a 300-node window and adaptive polling.
+  - **Reports** open with an executive summary: the outcome in plain language, the reason, the key figures and section navigation.
+  - **New pages:** Command Center (search, status filters, multi-select, bulk finalize and compare, one aggregated status poll), Scenario Library, and Agents.
+  - **Documentation:** competitor research, the UX audit and the design system.
 - **Fixes after the first real Estate run (Instinct, 2026-12-07; `docs/evidence/estate-instinct-2026-12-07.md`):**
   - **Run page crash:** opening a realm run returned "Something went wrong" because the shopping claim checker ran on realm state. Realm runs now say their report is graded in-world, and a test opens every realm mission's run page, report, events, timing, claims and CSV, live and finalized.
   - **The Estate 1.1.0:**
