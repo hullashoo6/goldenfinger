@@ -61,5 +61,15 @@ test("ten agents on one environment: create, dispatch, monitor, finalize, compar
   await page.locator("table.cc tbody input[name=ids]").nth(1).check();
   await page.getByRole("button", { name: "Compare selected" }).click();
   await expect(page).toHaveURL(/\/app\/compare\?runs=run_/);
+  // The batch comparison lines the ten agents up item by item, with differences stated in text.
+  await page.goto("/app/runs?status=completed");
+  await page.getByRole("link", { name: "batch comparison" }).first().click();
+  await expect(page).toHaveURL(/\/app\/batches\/bat_/);
+  await expect(page.getByText(/rows differ between agents/)).toBeVisible();
+  await expect(page.locator("#mx td.mx-fail").first()).toBeVisible();
+  await expect(page.locator("#mx .vs").first()).toHaveText(/(better|worse) than baseline/);
+  await page.getByLabel("Show only rows that differ").check();
+  await expect(page.locator("#mx tr.same").first()).toBeHidden();
+  await page.screenshot({ path: "data/ux/phase5-batch.png" });
   console.log(`ten browser contexts shopped and ordered in parallel in ${shopMs} ms`);
 });

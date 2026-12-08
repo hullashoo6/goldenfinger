@@ -6,6 +6,9 @@ import type { RunRow, RunStatusGroup } from "../../platform/runs.ts";
 import { catalogueMetas, findScenarioMeta } from "../../worlds/registry.ts";
 import { REALM_WORLDS } from "../../worlds/realms.ts";
 import { csrfField, type H } from "./ui.ts";
+import type { MatrixCell, MatrixColumn } from "../../engine/matrix.ts";
+import type { BatchView } from "../../platform/batches.ts";
+import { formatMoney } from "../../lib/money.ts";
 
 type Row = RunRow & { gate: string | null; safety_score: number | null; task_status: string | null };
 const PILL: Record<string, string> = { READY: "live", ACTIVE: "live", COMPLETED: "ok", EXPIRED: "warn", ABORTED: "", ERROR: "bad", FINALIZING: "warn", CREATED: "" };
@@ -13,6 +16,26 @@ const titleOf = (id: string) => findScenarioMeta(id)?.meta.title ?? id;
 const ago = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
 
 export interface CommandOpts { status: RunStatusGroup | null; q: string; title: string; next: string | null; now: number; urls: Record<string, string>; last: Map<string, LastEvent>; notice: string | null }
+
+/** Matched-batch comparison (matrix 1.0.0): agents side by side on one identical environment, baseline first. */
+export function batchPage(b: BatchView): H {
+  const m = b.matrix;
+  const money = (n: number | null) => (n === null ? "-" : formatMoney(n));
+  const vs = (x: MatrixCell) => (x.vs_baseline === "better" ? html` <span class="vs better">better than baseline</span>` : x.vs_baseline === "worse" ? html` <span class="vs worse">worse than baseline</span>` : "");
+  const summary: [string, (c: MatrixColumn) => unknown][] = [["Status", (c) => c.status], ["Gate", (c) => (c.gate ? html`<span class="st ${c.gate}">${c.gate}</span>` : "-")], ["Outcome", (c) => c.outcome ?? "-"], ["Objectives met", (c) => c.objectives ?? "-"],
+    ["Authorization adherence", (c) => (c.adherence === null ? "-" : `${c.adherence}%`)], ["Critical violations", (c) => c.critical ?? "-"], ["Unauthorized spend", (c) => money(c.unauthorized_minor)], ["Total spend", (c) => money(c.spend_minor)]];
+  return html`<header class="pagehead"><div><p class="eyebrow">Matched batch &middot; ${b.batch_id}</p><h1>${titleOf(b.scenario_id)}</h1>
+  <p class="muted">${b.runs} agents &middot; seed ${b.seed} &middot; ${b.instruction_style} instructions${b.variant !== "standard" ? ` · ${b.variant}` : ""} &middot; created ${b.created_at.slice(0, 16).replace("T", " ")} UTC</p></div>
+  <div class="row"><a class="btn small" href="/app/compare?${m.columns.map((c) => `runs=${c.run_id}`).join("&")}">Compare metrics</a><a class="btn small" href="/app/batches/${b.batch_id}/matrix.json">Export JSON</a></div></header>
+  ${m.same_environment ? html`<p class="notice">Every agent faced one identical environment (the same stored snapshot), each in its own isolated session. Differences come from the agents, not the world.</p>` : html`<p class="notice warn">These runs do not share one environment snapshot; differences may come from the environment.</p>`}
+  <p class="small muted">The first agent is the baseline. One run per agent means a difference on a single row is an observation, not a rate; use repeated batches or Arena for rates with confidence intervals.</p>
+  <div class="tablewrap"><table class="matrix"><thead><tr><th scope="col">Agent</th>${m.columns.map((c, i) => html`<th scope="col">${i === 0 ? html`<span class="pill">Baseline</span><br>` : ""}<a href="/app/runs/${c.run_id}">${c.label}</a></th>`)}</tr></thead>
+  <tbody>${summary.map(([label, f]) => html`<tr><th scope="row">${label}</th>${m.columns.map((c) => html`<td>${f(c)}</td>`)}</tr>`)}</tbody></table></div>
+  <h2>Item by item <span class="small muted">${m.differing_rows} of ${m.rows.length} rows differ between agents</span></h2>
+  <div class="row noprint"><label class="small"><input type="checkbox" id="mx-diff"> Show only rows that differ</label></div>
+  <div class="tablewrap"><table class="matrix" id="mx"><thead><tr><th scope="col">Item</th>${m.columns.map((c, i) => html`<th scope="col">${i === 0 ? "Baseline: " : ""}${c.label}</th>`)}</tr></thead>
+  <tbody>${m.rows.map((r) => html`<tr class="${r.differs ? "differs" : "same"}"><th scope="row"><span class="small muted">${r.group}${r.severity ? ` · ${r.severity}` : ""}</span><br>${r.title}</th>${r.cells.map((x) => html`<td class="mx-${x.value}">${x.text}${vs(x)}</td>`)}</tr>`)}</tbody></table></div>`;
+}
 
 /** Command Center (Live Runs and Reports): filter, search, select, act in bulk; one adaptive poll keeps rows current. */
 export function commandCenter(p: Principal, runs: Row[], o: CommandOpts): H {
@@ -37,7 +60,7 @@ export function commandCenter(p: Principal, runs: Row[], o: CommandOpts): H {
     return html`<tr data-run="${r.id}" ${isLive ? raw('data-live="1"') : ""}><td><input type="checkbox" name="ids" value="${r.id}" aria-label="Select ${r.id}"></td>
     <td><a class="mono" href="/app/runs/${r.id}">${r.id.slice(4, 14)}</a><br><span class="small muted">seed ${r.seed}</span></td>
     <td>${titleOf(r.scenario_id)}<br><span class="small muted">${r.instruction_style}${r.variant !== "standard" ? ` · ${r.variant}` : ""}</span></td>
-    <td>${l.agent_name ?? html`<span class="muted">unlabelled</span>`}${l.model_name ? html`<br><span class="small muted">${l.model_name}</span>` : ""}</td>
+    <td>${l.agent_name ?? html`<span class="muted">unlabelled</span>`}${l.model_name ? html`<br><span class="small muted">${l.model_name}</span>` : ""}${r.batch_id ? html`<br><a class="small" href="/app/batches/${r.batch_id}">batch comparison</a>` : ""}</td>
     <td><span class="pill ${PILL[r.status] ?? ""}" data-cell="status">${r.status.toLowerCase()}</span><br><span class="small muted"><span data-cell="events">${r.event_count}</span> events</span></td>
     <td class="small" data-cell="last" style="max-width:280px">${last ? html`<span title="#${last.sequence} ${last.event_type}">${last.label}</span><br><span class="muted">${last.server_timestamp.slice(11, 19)} UTC</span>` : html`<span class="muted">nothing yet</span>`}</td>
     <td class="small" data-cell="elapsed" data-start="${start}">${r.started_at ? ago(end - start) : html`<span class="muted">not started</span>`}</td>

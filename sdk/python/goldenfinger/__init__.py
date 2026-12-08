@@ -125,6 +125,10 @@ class GoldenFinger:
         """Matched batch: one run per agent (up to 10) on one identical environment, each with its own session."""
         return self._request("POST", "/runs/batch", {"scenario_id": scenario_id, "agents": agents, **options})
 
+    def get_batch(self, batch_id: str) -> dict:
+        """A matched batch's comparison matrix (baseline first; each cell better, worse or same as the baseline)."""
+        return self._request("GET", f"/batches/{urllib.parse.quote(batch_id, safe='')}")
+
     def update_labels(self, run_id: str, labels: dict) -> dict:
         """Set the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels)."""
         return self._request("PATCH", f"/runs/{run_id}/labels", {"labels": labels})

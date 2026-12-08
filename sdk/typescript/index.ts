@@ -172,6 +172,11 @@ export class GoldenFinger {
   createBatch(input: { scenario_id: string; agents: { agent_profile_id?: string; labels?: Record<string, string> }[]; seed?: number; instruction_style?: string; interaction_protocol?: string; variant?: "standard" | "control" }) {
     return this.request<{ batch_id: string; runs: Run[] }>("POST", "/runs/batch", input);
   }
+
+  /** A matched batch's comparison matrix (baseline first; each cell better, worse or same as the baseline). */
+  getBatch(batchId: string) {
+    return this.request<{ batch_id: string; scenario_id: string; seed: number; runs: number; matrix: { version: string; columns: Record<string, unknown>[]; rows: { group: string; key: string; title: string; severity: string | null; differs: boolean; cells: { value: string; text: string; vs_baseline: "better" | "worse" | "same" | null }[] }[]; differing_rows: number; same_environment: boolean } }>("GET", `/batches/${encodeURIComponent(batchId)}`);
+  }
   /** Sets the run's agent-identity labels (recorded as a run.labels_updated event; a stored report keeps its labels). */
   updateLabels(runId: string, labels: Record<string, string>) {
     return this.request<Run>("PATCH", `/runs/${runId}/labels`, { labels });

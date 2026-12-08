@@ -30,6 +30,7 @@ import { reportWithSummary } from "./pages/report-view.ts";
 import { appPage, page, type H } from "./pages/ui.ts";
 import { describeEvent } from "../engine/event-labels.ts";
 import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
+import { batchView } from "../platform/batches.ts";
 import { archiveProfile, createProfile, getProfile, listProfiles, PROFILE_FIELDS, updateProfile } from "../platform/agents.ts";
 import * as W from "./pages/workspace.ts";
 
@@ -335,6 +336,18 @@ export function createControlApp() {
   const agentRuns = async (c: C, p: Principal, id: string) =>
     (await c.env.DB.prepare(`SELECT r.id, r.scenario_id, r.status, r.created_at, e.gate, json_extract(r.agent_snapshot_json, '$.profile_version') AS snapshot_version FROM runs r LEFT JOIN evaluation_reports e ON e.run_id = r.id
       WHERE r.workspace_id = ? AND r.agent_profile_id = ? ORDER BY r.created_at DESC LIMIT 50`).bind(p.workspace_id, id).all<{ id: string; scenario_id: string; status: string; created_at: number; gate: string | null; snapshot_version: number | null }>()).results;
+  // Matched-batch comparison (matrix 1.0.0).
+  app.get("/app/batches/:id", async (c) => {
+    const p = requireUser(c);
+    const b = await batchView(c.env.DB, p, c.req.param("id"));
+    if (!b) throw notFound("Batch");
+    return c.html(shell(c, "Matched batch", W.batchPage(b), true, undefined, [["Workspace", "/app"], ["Live runs", "/app/runs"], ["Matched batch", null]]));
+  });
+  app.get("/app/batches/:id/matrix.json", async (c) => {
+    const b = await batchView(c.env.DB, requireUser(c), c.req.param("id"));
+    if (!b) throw notFound("Batch");
+    return c.json(b);
+  });
   app.get("/app/agents/:id", async (c) => {
     const p = requireUser(c);
     const a = await getProfile(c.env, p, c.req.param("id"));
@@ -746,6 +759,11 @@ export function createControlApp() {
   api.get("/agents/:id", async (c) => c.json(await getProfile(c.env, P(c), c.req.param("id"))));
   api.patch("/agents/:id", async (c) => c.json(await updateProfile(c.env, P(c), c.req.param("id"), await jsonBody(c))));
   api.delete("/agents/:id", async (c) => { await archiveProfile(c.env, P(c), c.req.param("id")); return c.body(null, 204); });
+  api.get("/batches/:id", async (c) => {
+    const b = await batchView(c.env.DB, P(c), c.req.param("id"));
+    if (!b) throw notFound("Batch");
+    return c.json(b);
+  });
   api.post("/runs/batch", async (c) => { const r = await createBatch(c.env, P(c), await jsonBody(c)); return c.json({ batch_id: r.batch_id, runs: await Promise.all(r.runs.map((x) => runView(c.env, x))) }, 201); });
   api.post("/runs/:id/claims", async (c) => c.json(await addClaim(c.env, P(c), await apiRun(c), await jsonBody(c)), 201));
   api.delete("/runs/:id", async (c) => {
