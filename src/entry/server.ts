@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createControlApp } from "../apps/control.ts";
 import { createWorldApp } from "../apps/world.ts";
 import { randomToken } from "../lib/crypto.ts";
+import { withServerTiming } from "../lib/server-timing.ts";
 import { NodeSqliteDb } from "../lib/sqlite-node.ts";
 import type { Bindings } from "../platform/config.ts";
 
@@ -34,8 +35,10 @@ export async function startServers(opts: { dbPath?: string; controlPort?: number
       const s = serve({ fetch, port, hostname: host }, () => resolve(s));
     });
   const bindings: Bindings = { DB: db, CONTROL_ORIGIN: "", WORLD_ORIGIN: "", WORLD_TOKEN_SECRET: opts.secret ?? randomToken(32), ENVIRONMENT: "development", ...(opts.demoRunsPerHour ? { DEMO_RUNS_PER_HOUR: opts.demoRunsPerHour } : {}) };
-  const cs = await listen((r) => control.fetch(r, bindings), opts.controlPort ?? 0);
-  const ws = await listen((r) => world.fetch(r, bindings), opts.worldPort ?? 0);
+  const controlFetch = withServerTiming<Bindings>((r, env) => control.fetch(r, env));
+  const worldFetch = withServerTiming<Bindings>((r, env) => world.fetch(r, env));
+  const cs = await listen((r) => controlFetch(r, bindings), opts.controlPort ?? 0);
+  const ws = await listen((r) => worldFetch(r, bindings), opts.worldPort ?? 0);
   bindings.CONTROL_ORIGIN = `http://${host}:${(cs.address() as AddressInfo).port}`;
   bindings.WORLD_ORIGIN = `http://${host === "127.0.0.1" ? "localhost" : host}:${(ws.address() as AddressInfo).port}`;
   return {

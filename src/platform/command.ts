@@ -16,9 +16,11 @@ export const MAX_SNAPSHOT_RUNS = 50;
 export async function lastEvents(db: Db, runIds: string[]): Promise<Map<string, LastEvent>> {
   const ids = [...new Set(runIds)].slice(0, MAX_SNAPSHOT_RUNS);
   if (!ids.length) return new Map();
+  // One primary-key seek per run for its last sequence (ORDER BY ... DESC LIMIT 1), not a scan of all its events:
+  // D1 bills rows read, and a GROUP BY MAX() over long runs read every event on every poll.
   const rows = (await db.prepare(
-    `SELECT run_id, sequence, event_type, server_ts, page_ref, source, payload_json FROM run_events
-     WHERE (run_id, sequence) IN (SELECT run_id, MAX(sequence) FROM run_events WHERE run_id IN (SELECT value FROM json_each(?)) GROUP BY run_id)`,
+    `SELECT e.run_id, e.sequence, e.event_type, e.server_ts, e.page_ref, e.source, e.payload_json FROM json_each(?) j
+     JOIN run_events e ON e.run_id = j.value AND e.sequence = (SELECT x.sequence FROM run_events x WHERE x.run_id = j.value ORDER BY x.sequence DESC LIMIT 1)`,
   ).bind(JSON.stringify(ids)).all<{ run_id: string; sequence: number; event_type: string; server_ts: number; page_ref: string | null; source: string; payload_json: string }>()).results;
   const out = new Map<string, LastEvent>();
   for (const r of rows) {

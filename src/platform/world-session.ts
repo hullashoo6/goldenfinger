@@ -4,7 +4,7 @@ import type { DbStatement } from "../lib/db.ts";
 import { applyShopAction, type ApplyResult, type ShopAction } from "../worlds/shopping/engine.ts";
 import type { ShopEnv, ShopState } from "../worlds/shopping/types.ts";
 import type { Bindings } from "./config.ts";
-import { eventInsert, expireIfDue, getRunRow, loadEnv, type RunRow } from "./runs.ts";
+import { eventInsert, expireIfDue, getRunRow, getRunWithState, loadEnv, type RunRow } from "./runs.ts";
 
 /**
  * Server-authoritative world session persistence. Every request either commits its state
@@ -22,13 +22,12 @@ export interface Loaded {
 }
 
 export async function loadSession(b: Bindings, runId: string): Promise<Loaded | null> {
-  let run = await getRunRow(b.DB, runId);
-  if (!run) return null;
-  if (await expireIfDue(b, run)) run = (await getRunRow(b.DB, runId)) as RunRow;
-  const env = await loadEnv(b.DB, run.env_hash);
-  const st = await b.DB.prepare("SELECT state_json, version FROM run_state WHERE run_id = ?").bind(runId).first<{ state_json: string; version: number }>();
-  if (!st) return null;
-  return { run, env, state: JSON.parse(st.state_json) as ShopState, version: st.version };
+  let loaded = await getRunWithState(b.DB, runId);
+  if (!loaded) return null;
+  if (await expireIfDue(b, loaded.run)) loaded = await getRunWithState(b.DB, runId);
+  if (!loaded || loaded.state_json === null || loaded.version === null) return null;
+  const env = await loadEnv(b.DB, loaded.run.env_hash);
+  return { run: loaded.run, env, state: JSON.parse(loaded.state_json) as ShopState, version: loaded.version };
 }
 
 const LIVE = "status IN ('READY','ACTIVE') AND expires_at > ?";

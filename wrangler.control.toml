@@ -7,6 +7,12 @@ main = "src/entry/worker-control.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# Smart Placement (free on all plans): runs the Worker near D1 when that is faster than near the user; most
+# requests make several sequential D1 queries. Reversible: remove this block. Measured in
+# docs/evidence/concurrency-2026-12-08.md.
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "goldenfinger"

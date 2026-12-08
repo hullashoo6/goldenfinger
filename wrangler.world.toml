@@ -6,6 +6,11 @@ main = "src/entry/worker-world.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# Smart Placement (free on all plans): agents may run anywhere (for example US cloud agents) while D1 is in APAC;
+# each world request makes sequential D1 queries. Reversible: remove this block.
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "goldenfinger"

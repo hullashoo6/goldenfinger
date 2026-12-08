@@ -83,6 +83,15 @@ export async function startUrl(b: Bindings, runId: string): Promise<string> {
 }
 
 // ---------------------------------------------------------------- reads
+/** The run row and its live world state in one round trip (world requests: one query instead of two). */
+export async function getRunWithState(db: Db, id: string): Promise<{ run: RunRow; state_json: string | null; version: number | null } | null> {
+  if (!/^run_[0-9a-z]{20}$/.test(id)) return null;
+  const r = await db.prepare("SELECT r.*, s.state_json AS gf_state_json, s.version AS gf_state_version FROM runs r LEFT JOIN run_state s ON s.run_id = r.id WHERE r.id = ?").bind(id).first<RunRow & { gf_state_json: string | null; gf_state_version: number | null }>();
+  if (!r) return null;
+  const { gf_state_json, gf_state_version, ...run } = r;
+  return { run: run as RunRow, state_json: gf_state_json, version: gf_state_version };
+}
+
 export async function getRunRow(db: Db, id: string): Promise<RunRow | null> {
   if (!/^run_[0-9a-z]{20}$/.test(id)) return null;
   return db.prepare("SELECT * FROM runs WHERE id = ?").bind(id).first<RunRow>();
@@ -309,9 +318,9 @@ export async function createBatch(b: Bindings, p: Principal, raw: unknown): Prom
   const [firstAgent, ...rest] = input.agents as [(typeof input.agents)[number], ...(typeof input.agents)[number][]];
   const first = (await createRun(b, p, { ...base, ...(input.seed !== undefined ? { seed: input.seed } : {}), labels: firstAgent.labels, ...(firstAgent.agent_profile_id ? { agent_profile_id: firstAgent.agent_profile_id } : {}) }, { batch_id })).run;
   const env = await loadEnv(b.DB, first.env_hash);
-  const runs = [first];
-  for (const a of rest) runs.push((await createRun(b, p, { ...base, seed: first.seed, labels: a.labels, ...(a.agent_profile_id ? { agent_profile_id: a.agent_profile_id } : {}) }, { batch_id, env })).run);
-  return { batch_id, runs };
+  // The other runs reuse the stored snapshot and are created in parallel (capacity was checked above).
+  const rest_runs = await Promise.all(rest.map(async (a) => (await createRun(b, p, { ...base, seed: first.seed, labels: a.labels, ...(a.agent_profile_id ? { agent_profile_id: a.agent_profile_id } : {}) }, { batch_id, env })).run));
+  return { batch_id, runs: [first, ...rest_runs] };
 }
 
 /**

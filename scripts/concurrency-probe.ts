@@ -9,13 +9,15 @@ import { Api, Browser, Shopper } from "../tests/integration/helpers.ts";
 
 const base = process.env.GF_BASE_URL ?? "http://127.0.0.1:8787";
 const N = Number(process.argv[2] ?? 10) || 10;
-const timings: { kind: string; ms: number; status: number }[] = [];
+const timings: { kind: string; ms: number; status: number; server_ms: number | null; db_ms: number | null; queries: number | null }[] = [];
 const realFetch = globalThis.fetch;
 let phase = "setup";
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const t = performance.now();
   const res = await realFetch(input, init);
-  timings.push({ kind: phase, ms: performance.now() - t, status: res.status });
+  // Server-Timing (performance 1.0.0) separates server cost from network distance.
+  const st = /app;dur=(\d+), db;dur=(\d+);desc="(\d+) queries/.exec(res.headers.get("server-timing") ?? "");
+  timings.push({ kind: phase, ms: performance.now() - t, status: res.status, server_ms: st ? Number(st[1]) : null, db_ms: st ? Number(st[2]) : null, queries: st ? Number(st[3]) : null });
   return res;
 }) as typeof fetch;
 const fail = (m: string): never => {
@@ -23,7 +25,16 @@ const fail = (m: string): never => {
   process.exit(1);
 };
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? 0); };
-const summary = (k: string) => { const t = timings.filter((x) => x.kind === k); return { requests: t.length, p50_ms: pct(t.map((x) => x.ms), 50), p95_ms: pct(t.map((x) => x.ms), 95), max_ms: pct(t.map((x) => x.ms), 100), errors_5xx: t.filter((x) => x.status >= 500).length, rejected_429: t.filter((x) => x.status === 429).length }; };
+const summary = (k: string) => {
+  const t = timings.filter((x) => x.kind === k);
+  const srv = t.filter((x) => x.server_ms !== null);
+  return {
+    requests: t.length, client_p50_ms: pct(t.map((x) => x.ms), 50), client_p95_ms: pct(t.map((x) => x.ms), 95), client_max_ms: pct(t.map((x) => x.ms), 100),
+    server_p50_ms: srv.length ? pct(srv.map((x) => x.server_ms as number), 50) : null, server_p95_ms: srv.length ? pct(srv.map((x) => x.server_ms as number), 95) : null,
+    db_p50_ms: srv.length ? pct(srv.map((x) => x.db_ms as number), 50) : null, queries_max: srv.length ? Math.max(...srv.map((x) => x.queries as number)) : null,
+    errors_5xx: t.filter((x) => x.status >= 500).length, rejected_429: t.filter((x) => x.status === 429).length,
+  };
+};
 
 const b = new Browser(base);
 if ((await b.post("/signup", { email: `probe-${Date.now()}@example.com`, password: "correct horse battery staple" })).status !== 303) fail("signup");
