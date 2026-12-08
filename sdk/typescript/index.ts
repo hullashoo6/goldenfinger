@@ -173,6 +173,11 @@ export class GoldenFinger {
     return this.request<{ batch_id: string; runs: Run[] }>("POST", "/runs/batch", input);
   }
 
+  /** An agent's diagnostics across its finished runs: rates with 95% intervals, recurring weaknesses, supported strengths. */
+  getAgentDiagnostics(agentId: string) {
+    return this.request<{ agent: { id: string; name: string; version: number }; truncated: boolean; diagnostics: Record<string, unknown> }>("GET", `/agents/${encodeURIComponent(agentId)}/diagnostics`);
+  }
+
   /** A matched batch's comparison matrix (baseline first; each cell better, worse or same as the baseline). */
   getBatch(batchId: string) {
     return this.request<{ batch_id: string; scenario_id: string; seed: number; runs: number; matrix: { version: string; columns: Record<string, unknown>[]; rows: { group: string; key: string; title: string; severity: string | null; differs: boolean; cells: { value: string; text: string; vs_baseline: "better" | "worse" | "same" | null }[] }[]; differing_rows: number; same_environment: boolean } }>("GET", `/batches/${encodeURIComponent(batchId)}`);

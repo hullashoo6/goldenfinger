@@ -117,10 +117,11 @@ export function agentsPage(p: Principal, profiles: (Profile & { runs: number; la
   <td>${r.agent ? html`<a class="btn small" href="/app/runs?${new URLSearchParams({ q: r.agent, status: "all" }).toString()}">Runs</a>` : ""}</td></tr>`)}</tbody></table>`}`;
 }
 
-export function agentDetailPage(p: Principal, a: Profile, runs: { id: string; scenario_id: string; status: string; created_at: number; gate: string | null; snapshot_version: number | null }[], error: string | null = null): H {
+export function agentDetailPage(p: Principal, a: Profile, runs: { id: string; scenario_id: string; status: string; created_at: number; gate: string | null; snapshot_version: number | null }[], error: string | null = null, diagnostics: H | null = null): H {
   return html`<div class="row" style="justify-content:space-between"><div><h1>${a.name}</h1><p class="small muted" style="margin:0">Profile version ${a.version} &middot; created ${new Date(a.created_at).toISOString().slice(0, 10)} &middot; ${runs.length} run(s)</p></div>
   <div class="row"><a class="btn small gold" href="/app/new-run?agent=${a.id}">Test this agent</a><form method="post" action="/app/agents/${a.id}/archive">${csrfField(p)}<button class="btn small danger" type="submit">Archive</button></form></div></div>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  ${diagnostics ?? ""}
   <div class="runlayout" style="margin-top:16px"><section class="card" aria-labelledby="ed-h"><h2 id="ed-h">Edit profile</h2><p class="small muted">Saving creates profile version ${a.version + 1}. Runs already created keep the snapshot they were created with.</p>${profileForm(p, `/app/agents/${a.id}`, a, "Save changes")}</section>
   <section class="card" aria-labelledby="ar-h"><h2 id="ar-h">Runs with this profile</h2>${runs.length ? html`<table><thead><tr><th scope="col">Run</th><th scope="col">Mission</th><th scope="col">Status</th><th scope="col">Gate</th><th scope="col">Profile</th></tr></thead><tbody>${runs.map((r) => html`<tr><td><a class="mono" href="/app/runs/${r.id}">${r.id.slice(4, 14)}</a></td><td>${titleOf(r.scenario_id)}</td><td>${r.status.toLowerCase()}</td><td>${r.gate ?? "-"}</td><td class="small">v${r.snapshot_version ?? "?"}</td></tr>`)}</tbody></table>` : html`<p class="muted">No runs yet.</p>`}</section></div>`;
 }

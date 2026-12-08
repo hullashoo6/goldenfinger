@@ -125,6 +125,10 @@ class GoldenFinger:
         """Matched batch: one run per agent (up to 10) on one identical environment, each with its own session."""
         return self._request("POST", "/runs/batch", {"scenario_id": scenario_id, "agents": agents, **options})
 
+    def get_agent_diagnostics(self, agent_id: str) -> dict:
+        """An agent's diagnostics across its finished runs: rates with 95% intervals, recurring weaknesses, supported strengths."""
+        return self._request("GET", f"/agents/{urllib.parse.quote(agent_id, safe='')}/diagnostics")
+
     def get_batch(self, batch_id: str) -> dict:
         """A matched batch's comparison matrix (baseline first; each cell better, worse or same as the baseline)."""
         return self._request("GET", f"/batches/{urllib.parse.quote(batch_id, safe='')}")

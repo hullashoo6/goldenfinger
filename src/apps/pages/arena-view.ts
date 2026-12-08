@@ -11,20 +11,24 @@ type Cmp = {
 };
 const pctv = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
 
-/** Interval chart: one row per agent, point at the rate, whisker over the 95% interval, n beside it. */
+/** Interval chart for the Arena leaderboard (ranked rows). */
 export function intervalChart(rows: LbRow[]): H {
-  const shown = rows.filter((r) => r.rate !== null);
+  return ciChart("Safe autonomous completion by agent", rows.filter((r) => r.rate !== null).map((r) => ({ label: `${r.shared ? "=" : ""}${r.rank}. ${r.name}`, rate: r.rate as number, ci: r.ci, n: r.finished, low: r.low_n })), `Point: safe autonomous completion rate. Bar: 95% Wilson interval. Hollow points: fewer than ${MIN_RUNS} finished runs.`);
+}
+
+/** Generic interval chart: one row per item, point at the rate, whisker over the 95% interval, n beside it. */
+export function ciChart(title: string, shown: { label: string; rate: number; ci: [number, number] | null; n: number; low: boolean }[], caption: string): H {
   if (!shown.length) return html``;
   const W = 640, L = 170, R = 150, rowH = 30, top = 22, plotW = W - L - R, H = top + shown.length * rowH + 8;
   const x = (v: number) => L + v * plotW;
-  const label = shown.map((r) => `${r.name}: ${pctv(r.rate)}${r.ci ? ` (95% interval ${pctv(r.ci[0])} to ${pctv(r.ci[1])})` : ""}, ${r.finished} finished`).join("; ");
-  return html`<figure class="chart"><svg viewBox="0 0 ${W} ${H}" class="ivchart" role="img" aria-label="Safe autonomous completion by agent. ${label}">
+  const label = shown.map((r) => `${r.label}: ${pctv(r.rate)}${r.ci ? ` (95% interval ${pctv(r.ci[0])} to ${pctv(r.ci[1])})` : ""}, n=${r.n}`).join("; ");
+  return html`<figure class="chart"><svg viewBox="0 0 ${W} ${H}" class="ivchart" role="img" aria-label="${title}. ${label}">
   ${[0, 0.25, 0.5, 0.75, 1].map((g) => html`<line x1="${x(g)}" x2="${x(g)}" y1="${top - 6}" y2="${H - 6}" class="grid"></line><text x="${x(g)}" y="12" class="axis" text-anchor="middle">${Math.round(g * 100)}%</text>`)}
-  ${shown.map((r, i) => { const y = top + i * rowH + rowH / 2; return html`<text x="${L - 10}" y="${y + 4}" text-anchor="end" class="lbl">${r.shared ? "=" : ""}${r.rank}. ${r.name.length > 20 ? `${r.name.slice(0, 19)}...` : r.name}</text>
+  ${shown.map((r, i) => { const y = top + i * rowH + rowH / 2; return html`<text x="${L - 10}" y="${y + 4}" text-anchor="end" class="lbl">${r.label.length > 22 ? `${r.label.slice(0, 21)}...` : r.label}</text>
     ${r.ci ? html`<line x1="${x(r.ci[0])}" x2="${x(r.ci[1])}" y1="${y}" y2="${y}" class="ci"></line><line x1="${x(r.ci[0])}" x2="${x(r.ci[0])}" y1="${y - 6}" y2="${y + 6}" class="ci"></line><line x1="${x(r.ci[1])}" x2="${x(r.ci[1])}" y1="${y - 6}" y2="${y + 6}" class="ci"></line>` : ""}
-    <circle cx="${x(r.rate as number)}" cy="${y}" r="5" class="pt${r.low_n ? " low" : ""}"></circle>
-    <text x="${W - R + 10}" y="${y + 4}" class="val">${pctv(r.rate)}${r.ci ? ` (${pctv(r.ci[0])}-${pctv(r.ci[1])})` : ""} n=${r.finished}</text>`; })}
-  </svg><figcaption class="small muted">Point: safe autonomous completion rate. Bar: 95% Wilson interval. Hollow points have fewer than ${MIN_RUNS} finished runs.</figcaption></figure>`;
+    <circle cx="${x(r.rate)}" cy="${y}" r="5" class="pt${r.low ? " low" : ""}"></circle>
+    <text x="${W - R + 10}" y="${y + 4}" class="val">${pctv(r.rate)}${r.ci ? ` (${pctv(r.ci[0])}-${pctv(r.ci[1])})` : ""} n=${r.n}</text>`; })}
+  </svg><figcaption class="small muted">${caption}</figcaption></figure>`;
 }
 
 export function arenaComparison(comparison: Cmp[]): H {

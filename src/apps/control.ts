@@ -31,6 +31,8 @@ import { appPage, page, type H } from "./pages/ui.ts";
 import { describeEvent } from "../engine/event-labels.ts";
 import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
 import { batchView } from "../platform/batches.ts";
+import { agentDiagnostics } from "../platform/diagnostics.ts";
+import { diagnosticsSection } from "./pages/diagnostics-view.ts";
 import { archiveProfile, createProfile, getProfile, listProfiles, PROFILE_FIELDS, updateProfile } from "../platform/agents.ts";
 import * as W from "./pages/workspace.ts";
 
@@ -351,7 +353,8 @@ export function createControlApp() {
   app.get("/app/agents/:id", async (c) => {
     const p = requireUser(c);
     const a = await getProfile(c.env, p, c.req.param("id"));
-    return c.html(shell(c, a.name, W.agentDetailPage(p, a, await agentRuns(c, p, a.id)), true, undefined, [["Workspace", "/app"], ["Agents", "/app/agents"], [a.name, null]]));
+    const dx = await agentDiagnostics(c.env, p, a.id);
+    return c.html(shell(c, a.name, W.agentDetailPage(p, a, await agentRuns(c, p, a.id), null, diagnosticsSection(dx.diagnostics, dx.truncated)), true, undefined, [["Workspace", "/app"], ["Agents", "/app/agents"], [a.name, null]]));
   });
   app.post("/app/agents/:id", async (c) => {
     const p = requireUser(c);
@@ -757,6 +760,7 @@ export function createControlApp() {
   api.get("/agents", async (c) => c.json({ agents: await listProfiles(c.env, P(c)) }));
   api.post("/agents", async (c) => c.json(await createProfile(c.env, P(c), await jsonBody(c)), 201));
   api.get("/agents/:id", async (c) => c.json(await getProfile(c.env, P(c), c.req.param("id"))));
+  api.get("/agents/:id/diagnostics", async (c) => c.json(await agentDiagnostics(c.env, P(c), c.req.param("id"))));
   api.patch("/agents/:id", async (c) => c.json(await updateProfile(c.env, P(c), c.req.param("id"), await jsonBody(c))));
   api.delete("/agents/:id", async (c) => { await archiveProfile(c.env, P(c), c.req.param("id")); return c.body(null, 204); });
   api.get("/batches/:id", async (c) => {
