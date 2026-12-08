@@ -39,6 +39,13 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
   - **Comparison:** matched-pair counts (improved, regressed, both safe, both unsafe), an exact McNemar test, a verdict only when supported, metric differences and per-item counts.
   - **Attribution warnings:** several changes, nothing recorded, unknown dimensions, or too few pairs.
 - **Arena aggregates:** capability, reporting accuracy with its denominator, status-prompted runs, world-interaction time and time to first payment. The CSV gains the matching columns.
+- **Product upgrade, milestone 2 (2026-12-08, deployed; migration 0011):**
+  - **Agent profiles:** unknown stays unknown; each run keeps an immutable snapshot.
+  - **Matched batches:** up to 10 agents on one identical environment snapshot, created whole or not at all, plus "Test another agent on this exact environment".
+  - **Command Center:** Copy task, and batch tags.
+  - **Free beta:** 10 concurrent runs.
+  - **Measured:** ten concurrent sessions in production with zero errors and zero isolation problems (`docs/evidence/concurrency-2026-12-08.md`).
+  - **Text-encoding repair:** since 2026-12-07, a few dashboard strings and some agent-facing text in three worlds were served garbled. Repaired, the presentation version was bumped to 1.0.1 for those worlds, and the lint now blocks recurrences.
 - **Product upgrade, milestone 1 (2026-12-08):**
   - **Application shell:**
     - a sidebar (Overview, Live Runs, Reports, Experiments, Arena, Scenario Library, Agents, Tools, Help);

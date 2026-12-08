@@ -97,3 +97,32 @@ Run real AI agents (for example a computer-use agent you already have access to)
 - The report body below the executive summary still uses the earlier sections; Phase 4 rebuilds it.
 
 **Next highest-value action:** agent profiles, bulk matched-run creation, and the measured ten-session concurrency test.
+
+### Milestone 2 (Phase 3), deployed 2026-12-08 with migration 0011
+
+**Built:**
+- agent profiles with immutable per-run snapshots;
+- matched batches of up to 10 agents on one environment snapshot;
+- "Test another agent on this exact environment";
+- Copy task and batch tags in the Command Center;
+- 10 concurrent runs on the free beta;
+- an encoding-damage repair and a lint guard.
+
+**Tested and passed:**
+- 601 automated and 27 browser tests;
+- ten independent browser contexts (local);
+- ten concurrent HTTP sessions in production: zero errors, zero 429s, zero isolation problems (`docs/evidence/concurrency-2026-12-08.md`);
+- both live checks after deploy.
+
+**Measured weaknesses:**
+- Per-request latency from India is 1.1 to 1.6 s median, dominated by edge-to-D1 round trips.
+- The status snapshot takes about 4 s.
+- Twenty simultaneous finalizations take about 9 s each.
+
+**Not yet verified:**
+- Cloudflare CPU and D1 row usage (needs owner dashboard access).
+- Real AI agents running concurrently.
+
+**Next highest-value actions:**
+1. Measure Smart Placement and the status-query fix with the probe.
+2. Phase 4: full reports.
