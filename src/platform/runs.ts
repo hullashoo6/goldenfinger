@@ -28,6 +28,8 @@ export interface RunRow {
   runtime_versions_json?: string | null;
   /** Agent profile and its immutable snapshot at creation; matched-batch id (migration 0011). */
   agent_profile_id?: string | null; agent_snapshot_json?: string | null; batch_id?: string | null;
+  /** Reporting-accuracy summary stored when claims are added (migration 0012); null when there are no claims. */
+  reporting_summary_json?: string | null;
 }
 
 export function servedWith(run: Pick<RunRow, "runtime_versions_json">): RuntimeVersions | null {

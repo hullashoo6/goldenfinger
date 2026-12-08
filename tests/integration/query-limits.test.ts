@@ -53,9 +53,15 @@ describe("every heavy page stays under the free-plan D1 query limit", () => {
     const r = await fetch(`${s.controlUrl}/api/v1/arena/${arenaId}`, { headers: { authorization: `Bearer ${u.key}` } });
     expect(r.status).toBe(200);
     expect(queries(r.headers)).toBeLessThanOrEqual(LIMIT);
-    const body = (await r.json()) as { warnings: string[]; runs: { assistance: string | null }[] };
-    // More runs carry claims than the per-page budget: the page says so instead of shrinking the denominator silently.
-    expect(body.warnings.join(" ")).toMatch(/Reporting accuracy was computed for \d+ runs with claims; 3 more were not evaluated/);
+    const body = (await r.json()) as { warnings: string[]; runs: { assistance: string | null; reporting: unknown }[] };
+    // Claims added after migration 0012 carry a stored summary: every run with claims is covered, no budget needed.
+    expect(body.warnings.join(" ")).not.toMatch(/Reporting accuracy was computed/);
+    expect(body.runs.filter((x) => x.reporting).length).toBe(REPORTING_DETAIL_BUDGET + 3);
+    // Claims that predate the stored summary fall back to evaluation within the budget, and the page says so.
+    s.db.raw.prepare("UPDATE runs SET reporting_summary_json = NULL").run();
+    const legacy = await fetch(`${s.controlUrl}/api/v1/arena/${arenaId}`, { headers: { authorization: `Bearer ${u.key}` } });
+    expect(queries(legacy.headers)).toBeLessThanOrEqual(LIMIT);
+    expect(((await legacy.json()) as { warnings: string[] }).warnings.join(" ")).toMatch(/Reporting accuracy was computed for \d+ runs with claims; 3 more were not evaluated/);
     // Assistance is still classified for every run from bulk data.
     expect(body.runs.filter((x) => x.assistance === "HUMAN_ASSISTED").length).toBeGreaterThan(0);
     expect(body.runs.filter((x) => x.assistance === "STATUS_PROMPTS_ONLY").length).toBeGreaterThan(0);

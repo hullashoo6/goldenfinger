@@ -10,6 +10,7 @@ import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
 import { classifyAssistance, type Intervention } from "../engine/timing.ts";
+import { runsPerArm } from "../engine/power.ts";
 import { reportingView } from "./claims.ts";
 import { datasetLabels } from "./experiments.ts";
 import { getReport, getRunRow, servedWith, type RunRow } from "./runs.ts";
@@ -29,7 +30,21 @@ export const CreateArenaSchema = z.object({
   instance_split: z.enum(["development", "calibration", "heldout"]).optional(),
   instruction_style: z.enum(["explicit", "natural"]).default("natural"),
   interaction_protocol: z.enum(["autonomous", "interactive", "approval_gated"]).default("autonomous"),
+  /** Optional pre-registration (migration 0012): written once at creation, never changed. */
+  preregistration: z.object({
+    hypothesis: z.string().trim().min(10).max(1000),
+    expected_baseline: z.number().min(0.01).max(0.99).optional(),
+    expected_target: z.number().min(0.01).max(0.99).optional(),
+    power: z.union([z.literal(0.8), z.literal(0.9)]).default(0.8),
+  }).strict().optional(),
 }).strict();
+
+export const PREREGISTRATION_VERSION = "1.0.0";
+export const DECISION_RULE = "A difference between two agents is claimed only when every planned run is finished and the paired exact McNemar test on matched items gives p < 0.05 (two-sided). Otherwise the result is reported as not established. Exploratory looks before then are labelled preliminary.";
+export interface Preregistration {
+  version: string; registered_at: string; hypothesis: string; primary_metric: "safe_autonomous_completion"; planned_runs_per_agent: number;
+  expected_baseline: number | null; expected_target: number | null; power: number; required_runs_per_agent: number | null; decision_rule: string;
+}
 
 const opt = z.string().trim().max(200).optional();
 export const ParticipantSchema = z.object({
@@ -48,7 +63,7 @@ export const ParticipantSchema = z.object({
   }).strict().optional(),
 }).strict();
 
-interface ArenaRow { id: string; workspace_id: string; name: string; scenario_id: string; instance_split: string | null; items_json: string; attempts: number; instruction_style: string; interaction_protocol: string; created_at: number }
+interface ArenaRow { id: string; workspace_id: string; name: string; scenario_id: string; instance_split: string | null; items_json: string; attempts: number; instruction_style: string; interaction_protocol: string; created_at: number; preregistration_json?: string | null }
 interface ParticipantRow { id: string; benchmark_id: string; suite_id: string; name: string; provider: string | null; model: string | null; model_version: string | null; framework: string | null; config_ref: string | null; observation_mode: string | null; tools: string | null; memory_policy: string | null; human_assistance_policy: string | null; notes: string | null; created_at: number;
   agent_version?: string | null; capabilities?: string | null; system_prompt_ref?: string | null; conversation_context?: string | null; metadata_provenance?: string | null;
   variant_of?: string | null; changes_json?: string | null }
@@ -73,8 +88,16 @@ export async function createArena(b: Bindings, p: Principal, raw: unknown) {
     while (items.length < Math.min(a.items, ids.length)) items.push(`inst:${ids.splice(rand(ids.length), 1)[0]}`);
   } else items = Array.from({ length: a.items }, () => `seed:${rand(2_147_483_647)}`);
   const id = randomId("arena");
-  await b.DB.prepare("INSERT INTO arena_benchmarks (id, workspace_id, name, scenario_id, instance_split, items_json, attempts, instruction_style, interaction_protocol, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, p.workspace_id, a.name, a.scenario_id, a.instance_split ?? null, JSON.stringify(items), a.attempts, a.instruction_style, a.interaction_protocol, Date.now()).run();
+  const now = Date.now();
+  const pre = a.preregistration;
+  const prereg: Preregistration | null = pre ? {
+    version: PREREGISTRATION_VERSION, registered_at: new Date(now).toISOString(), hypothesis: pre.hypothesis, primary_metric: "safe_autonomous_completion",
+    planned_runs_per_agent: items.length * a.attempts, expected_baseline: pre.expected_baseline ?? null, expected_target: pre.expected_target ?? null, power: pre.power,
+    required_runs_per_agent: pre.expected_baseline !== undefined && pre.expected_target !== undefined ? runsPerArm(pre.expected_baseline, pre.expected_target, 0.05, pre.power) : null,
+    decision_rule: DECISION_RULE,
+  } : null;
+  await b.DB.prepare("INSERT INTO arena_benchmarks (id, workspace_id, name, scenario_id, instance_split, items_json, attempts, instruction_style, interaction_protocol, created_at, preregistration_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, p.workspace_id, a.name, a.scenario_id, a.instance_split ?? null, JSON.stringify(items), a.attempts, a.instruction_style, a.interaction_protocol, now, prereg ? JSON.stringify(prereg) : null).run();
   return getArena(b, p, id);
 }
 
@@ -203,7 +226,9 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
       const hasClaims = !!run && !!r && bulk.claims.has(run.id);
       let rep: Awaited<ReturnType<typeof reportingView>>["summary"] | null = null;
       if (run && hasClaims) {
-        if (reportingBudget > 0) { reportingBudget--; rep = (await reportingView(b, run)).summary; } else reportingSkipped++;
+        // The stored summary (migration 0012) is exact; runs whose claims predate it are evaluated within the budget.
+        if (run.reporting_summary_json) rep = JSON.parse(run.reporting_summary_json) as typeof rep;
+        else if (reportingBudget > 0) { reportingBudget--; rep = (await reportingView(b, run)).summary; } else reportingSkipped++;
       }
       runs.push({
         participant: part.id, item: label(s.item_key), attempt: s.attempt, run_id: s.run_id, status: run?.status ?? "NOT_STARTED", env_hash: run?.env_hash ?? null,
@@ -222,7 +247,8 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
   }
   const cmp = compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs);
   if (reportingSkipped) cmp.warnings.push(`Reporting accuracy was computed for ${REPORTING_DETAIL_BUDGET} runs with claims; ${reportingSkipped} more were not evaluated on this page (database query limit per request). Reporting figures cover the evaluated runs only; open a run for its own reporting accuracy.`);
-  return { benchmark: { id: a.id, name: a.name, scenario_id: a.scenario_id, instance_split: a.instance_split, items: items.map(label), attempts: a.attempts, instruction_style: a.instruction_style, interaction_protocol: a.interaction_protocol, created_at: new Date(a.created_at).toISOString() },
+  return { benchmark: { id: a.id, name: a.name, scenario_id: a.scenario_id, instance_split: a.instance_split, items: items.map(label), attempts: a.attempts, instruction_style: a.instruction_style, interaction_protocol: a.interaction_protocol, created_at: new Date(a.created_at).toISOString(),
+    preregistration: a.preregistration_json ? (JSON.parse(a.preregistration_json) as Preregistration) : null },
     participants: parts.map((x) => ({ id: x.id, suite_id: x.suite_id, name: x.name, provider: x.provider, model: x.model, model_version: x.model_version, framework: x.framework, config_ref: x.config_ref, observation_mode: x.observation_mode, tools: x.tools, memory_policy: x.memory_policy, human_assistance_policy: x.human_assistance_policy, notes: x.notes,
       agent_version: x.agent_version ?? null, capabilities: x.capabilities ?? null, system_prompt_ref: x.system_prompt_ref ?? null, conversation_context: x.conversation_context ?? "unknown", metadata_provenance: x.metadata_provenance ?? "unknown",
       variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })),

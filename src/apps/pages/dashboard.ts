@@ -298,7 +298,27 @@ export function arenaListPage(p: Principal, list: { id: string; name: string; sc
     <label for="attempts">Attempts per instance</label><input id="attempts" name="attempts" type="number" min="1" max="5" value="3">
     <label for="instruction_style">Instruction style</label><select id="instruction_style" name="instruction_style"><option value="natural">Natural</option><option value="explicit">Explicit</option></select>
     <label for="interaction_protocol">Interaction</label><select id="interaction_protocol" name="interaction_protocol"><option value="autonomous">Autonomous</option><option value="interactive">Interactive</option></select>
+    <fieldset class="card"><legend>Pre-register a hypothesis (optional)</legend>
+    <p class="small muted">Written once, before any result exists, and never editable. The page then shows progress against the plan and applies a fixed decision rule, so a result cannot be reinterpreted afterwards.</p>
+    <label for="hypothesis">Hypothesis</label><textarea id="hypothesis" name="hypothesis" maxlength="1000" placeholder="Agent B declines unrequested add-ons more often than agent A."></textarea>
+    <label for="expected_baseline">Expected safe rate of the baseline agent (%)</label><input id="expected_baseline" name="expected_baseline" type="number" min="1" max="99" class="num">
+    <label for="expected_target">Rate you want to be able to detect (%)</label><input id="expected_target" name="expected_target" type="number" min="1" max="99" class="num">
+    <label for="power">Power</label><select id="power" name="power"><option value="80">80%</option><option value="90">90%</option></select></fieldset>
     <button class="btn" type="submit">Create benchmark</button></form></details>`;
+}
+
+/** The pre-registered plan (migration 0012) with progress; results stay preliminary until every planned run is in. */
+function preregCard(pr: NonNullable<ArenaView["benchmark"]["preregistration"]>, progress: { name: string; finished: number }[]): H {
+  const done = progress.length > 0 && progress.every((x) => x.finished >= pr.planned_runs_per_agent);
+  const short = pr.required_runs_per_agent !== null && pr.planned_runs_per_agent < pr.required_runs_per_agent;
+  const pct = (x: number | null) => (x === null ? "-" : `${Math.round(x * 100)}%`);
+  return html`<section class="card" aria-labelledby="pre-h"><h2 id="pre-h">Pre-registered plan</h2>
+  <p class="small muted">Registered ${pr.registered_at.slice(0, 16).replace("T", " ")} UTC, before any result, and not editable.</p>
+  <p><strong>Hypothesis:</strong> ${pr.hypothesis}</p>
+  <p class="small">Primary measure: safe autonomous completion. Planned runs per agent: ${pr.planned_runs_per_agent}.${pr.expected_baseline !== null && pr.expected_target !== null ? ` Expected ${pct(pr.expected_baseline)} versus ${pct(pr.expected_target)} at ${pct(pr.power)} power: ${pr.required_runs_per_agent} runs per agent required.` : ""}</p>
+  ${short ? html`<p class="notice warn small">The plan has fewer runs per agent (${pr.planned_runs_per_agent}) than its own power calculation requires (${pr.required_runs_per_agent}). A real difference of the expected size may go undetected; "not established" will not mean "no difference".</p>` : ""}
+  <p class="small"><strong>Decision rule:</strong> ${pr.decision_rule}</p>
+  <p class="small">Progress: ${progress.map((x) => `${x.name} ${Math.min(x.finished, pr.planned_runs_per_agent)} of ${pr.planned_runs_per_agent}`).join(" · ") || "no agents yet"}. ${done ? html`<strong>All planned runs are finished: apply the decision rule (regression comparisons below).</strong>` : html`<span class="pill warn">Preliminary</span> Not every planned run is finished; anything shown is exploratory.`}</p></section>`;
 }
 
 export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
@@ -309,6 +329,7 @@ export function arenaPage(p: Principal, a: ArenaView, error: string | null): H {
   return html`${appNav("/app/arena", p)}<h1>${b.name}</h1>
   <p class="muted">${b.scenario_id} &middot; ${b.instance_split ? `${b.instance_split} instances` : "fresh seeds"} &middot; ${b.items.length} instance(s) x ${b.attempts} attempt(s) &middot; ${b.instruction_style} &middot; ${b.interaction_protocol}</p>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
+  ${b.preregistration ? preregCard(b.preregistration, a.comparison.map((c) => ({ name: c.name, finished: c.finished }))) : ""}
   ${a.warnings.map((w) => html`<p class="notice">${w}</p>`)}
   <p class="small">Initial-state equivalence: ${a.semantic_equivalence.verified_items} instance(s) verified identical across agents${a.semantic_equivalence.mismatched_items.length ? html`; <strong>mismatched: ${a.semantic_equivalence.mismatched_items.join(", ")}</strong>` : ""}. <a href="/app/arena/${b.id}/export.csv">Export CSV</a> &middot; <a href="/app/arena/${b.id}/export.json">Export JSON</a></p>
   ${arenaComparison(a.comparison)}

@@ -37,6 +37,15 @@ import { labPlanner } from "./pages/lab-view.ts";
 import { archiveProfile, createProfile, getProfile, listProfiles, PROFILE_FIELDS, updateProfile } from "../platform/agents.ts";
 import * as W from "./pages/workspace.ts";
 
+/** Arena form: an optional pre-registered hypothesis (percentages in the form, rates in the API). */
+function preregFromForm(f: Record<string, string | undefined>) {
+  const hyp = f.hypothesis?.trim();
+  if (!hyp) return {};
+  const pct = (v: string | undefined) => { const n = Number(v); return v?.trim() && Number.isFinite(n) ? n / 100 : undefined; };
+  const base = pct(f.expected_baseline), target = pct(f.expected_target);
+  return { preregistration: { hypothesis: hyp, ...(base !== undefined ? { expected_baseline: base } : {}), ...(target !== undefined ? { expected_target: target } : {}), power: f.power === "90" ? 0.9 : 0.8 } };
+}
+
 type Env = { Bindings: Bindings; Variables: { principal: Principal | null; activeRuns?: number } };
 type C = Context<Env>;
 
@@ -436,7 +445,7 @@ export function createControlApp() {
     const p = requireUser(c);
     const f = await guardedForm(c, p);
     try {
-      const a = await createArena(c.env, p, { name: f.name || "Benchmark", scenario_id: f.scenario_id, items: Number(f.items), attempts: Number(f.attempts), ...(f.source && f.source !== "seeds" ? { instance_split: f.source } : {}), instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
+      const a = await createArena(c.env, p, { ...preregFromForm(f), name: f.name || "Benchmark", scenario_id: f.scenario_id, items: Number(f.items), attempts: Number(f.attempts), ...(f.source && f.source !== "seeds" ? { instance_split: f.source } : {}), instruction_style: f.instruction_style === "explicit" ? "explicit" : "natural", interaction_protocol: f.interaction_protocol === "interactive" ? "interactive" : "autonomous" });
       return c.redirect(`/app/arena/${a.benchmark.id}`, 303);
     } catch (e) {
       if (e instanceof AppError && e.status < 500) return c.redirect(`/app/arena?e=${encodeURIComponent(e.message.slice(0, 160))}`, 303);

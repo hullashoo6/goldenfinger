@@ -54,7 +54,10 @@ export async function addClaim(b: Bindings, p: Principal, run: RunRow, raw: unkn
   ).bind(id, run.id, c.category, c.kind, c.entity ?? null, JSON.stringify(valueless ? {} : (value as { data: unknown }).data), c.in_final_summary ? 1 : 0, c.refers_to_claim_id ?? null,
     c.source_text ?? null, c.source_ref ?? null, c.source_time ?? null, c.entry_method, principal, Date.now(), run.id, MAX_CLAIMS_PER_RUN).run();
   if ((r.meta.changes ?? 0) === 0) throw new AppError(409, "limit_reached", `A run can carry at most ${MAX_CLAIMS_PER_RUN} claims.`);
-  return (await reportingView(b, run)).claims.find((x) => x.claim_id === id);
+  const view = await reportingView(b, run);
+  // Store the run's summary (migration 0012): exact, because a finalized run's evidence can no longer change.
+  if (view.summary) await b.DB.prepare("UPDATE runs SET reporting_summary_json = ? WHERE id = ?").bind(JSON.stringify(view.summary), run.id).run();
+  return view.claims.find((x) => x.claim_id === id);
 }
 
 /** Dashboard entry: the value arrives as plain text and is parsed per category before validation. */
