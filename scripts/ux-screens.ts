@@ -45,6 +45,10 @@ await shot(mp, "05-run-live-mobile");
 await page.getByRole("button", { name: "Finalize and evaluate" }).click();
 await page.waitForLoadState("load");
 await shot(page, "06-report-viewport");
+for (const id of ["r-challenges", "r-strengths", "r-plan"]) {
+  await page.evaluate((x) => document.getElementById(x)?.scrollIntoView(), id);
+  await shot(page, `06-${id}`);
+}
 await shot(page, "07-report-full", true);
 await page.goto(`${s.controlUrl}/app`);
 await shot(page, "08-overview-with-run");

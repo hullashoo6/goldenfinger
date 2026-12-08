@@ -72,7 +72,8 @@ Timing (local Node server with SQLite): shopping and ordering 354 ms in parallel
 **Interpretation:** the server-side work is fast: tens of milliseconds for pages and polls, and a few hundred for finalization and batch creation. Almost all the latency seen from this machine is network distance and connection setup between this client and Cloudflare; a static response from the same Worker took 0.8 to 5 s from here. Agents running in well-connected data centres will see far less. Smart Placement's effect cannot be measured from a single client location; its purpose is to shorten D1 round trips for agents far from the APAC database.
 
 **Next actions:**
-1. Measure Cloudflare Smart Placement for both Workers (free; reversible). It should place each Worker near D1 and cut per-request latency.
-2. Optimize the status-snapshot query.
-3. Create batch runs in parallel, not sequentially.
-4. Re-run this probe before and after each change.
+- **Done 2026-12-08:** status query rewritten, batch creation parallelized, Smart Placement enabled.
+- **Still open:**
+  1. Compare server time over a full day of traffic in the Cloudflare dashboard (owner access).
+  2. Measure from a client in a well-connected region.
+  3. Collect concurrent runs of real AI agents.

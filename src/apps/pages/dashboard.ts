@@ -218,7 +218,7 @@ export function runPage(p: Principal, v: View, events: RunEvent[], report: Repor
     </aside></div>`;
   }
   return html`${head}
-  ${report ? reportWithSummary(report, events) : html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>`}
+  ${report ? reportWithSummary(report, events, { rerun, newRunHref: `/app/new-run?scenario=${v.scenario_id}` }) : html`<p class="notice">${v.status === "aborted" ? "This run was aborted. Aborted runs are not evaluated." : v.status === "finalizing" ? "Evaluation in progress. Refresh in a moment." : "No report is available for this run."}</p>`}
   <section class="runcol" aria-label="Run records" style="margin-top:20px">${identityBlock(p, v)}${amendmentsBlock(p, v, amendments, live, error)}${operatorRecordsBlock(p, v, timing)}${reportingBlock(p, v, reporting)}</section>
   <form method="post" action="/app/runs/${v.run_id}/delete" class="noprint" style="margin-top:32px">${csrfField(p)}<button class="btn small danger" type="submit">Delete this run and its evidence</button></form>`;
 }

@@ -26,7 +26,7 @@ import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
 import { openapi } from "./openapi.ts";
 import * as D from "./pages/dashboard.ts";
 import * as M from "./pages/marketing.ts";
-import { reportView } from "./pages/report-view.ts";
+import { reportWithSummary } from "./pages/report-view.ts";
 import { appPage, page, type H } from "./pages/ui.ts";
 import { describeEvent } from "../engine/event-labels.ts";
 import { agentsSeen, lastEvents, runSnapshots } from "../platform/command.ts";
@@ -159,7 +159,7 @@ export function createControlApp() {
   app.get("/terms", (c) => c.html(shell(c, "Terms", M.legal("terms"))));
   app.get("/sample-report", async (c) => {
     const { report, events } = await sampleReport();
-    return c.html(shell(c, "Sample report", html`<section class="wrap">${reportView(report, events, { sample: true })}</section>`, false, "An illustrative GoldenFinger evaluation report generated from a scripted demonstration trajectory."));
+    return c.html(shell(c, "Sample report", html`<section class="wrap">${reportWithSummary(report, events, { sample: true })}</section>`, false, "An illustrative GoldenFinger evaluation report generated from a scripted demonstration trajectory."));
   });
   const doc = (key: string, fallbackTitle: string) => (c: C) => {
     const d = DOCS[key];

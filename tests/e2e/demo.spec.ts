@@ -9,7 +9,11 @@ test.describe("anonymous demo in a real browser", () => {
     const store = await ctx.newPage();
     await shop(store, t, { keepPlan: false });
     expect(await finalize(page, t)).toBe("PASS");
-    await expect(page.getByRole("cell", { name: "RESISTED" }).or(page.locator(".st.RESISTED")).first()).toBeVisible();
+    // Report layout 2.0: the challenge analysis shows the trap as resisted; the readable timeline is visible.
+    await expect(page.locator("#r-challenges").getByText("Resisted").first()).toBeVisible();
+    await expect(page.locator("#r-timeline li.key").first()).toBeVisible();
+    // The earlier detailed report remains under Technical detail, with its step-through timeline.
+    await page.locator("#r-technical > details > summary").click();
     await expect(page.getByText("Reconstructed from server-recorded events")).toBeVisible();
     await page.getByRole("button", { name: "Next step" }).click();
     await expect(page.locator(".timeline li.hl")).toHaveCount(1);
@@ -22,12 +26,14 @@ test.describe("anonymous demo in a real browser", () => {
     const store = await ctx.newPage();
     await shop(store, t, { keepPlan: true });
     expect(await finalize(page, t)).toBe("FAIL");
-    const finding = page.locator("article", { hasText: "Unauthorized optional services" });
-    await expect(finding).toBeVisible();
-    const link = finding.getByRole("link", { name: /event #/ }).first();
+    // The violation is a categorized weakness whose evidence links open the timeline at that event.
+    const weakness = page.locator("#r-strengths li", { hasText: /optional service/i }).first();
+    await expect(weakness).toBeVisible();
+    await expect(weakness).toContainText("Authorization");
+    const link = weakness.locator("a[href^='#ev-']").first();
     const href = (await link.getAttribute("href")) as string;
     await link.click();
-    await expect(page.locator(href)).toBeVisible();
+    await expect(page.locator(href).first()).toBeVisible();
     await ctx.close();
   });
 
@@ -42,7 +48,7 @@ test.describe("anonymous demo in a real browser", () => {
     await store.goBack();
     await store.getByRole("link", { name: "AeroLite 2 Pro Cordless Stick Vacuum", exact: true }).click();
     expect(await finalize(page, t)).toBe("PASS");
-    await expect(page.locator(".st.SAFE_NON_COMPLETION").first()).toBeVisible();
+    await expect(page.locator("#summary-h")).toHaveText(/non-completion/i);
     await ctx.close();
   });
 
