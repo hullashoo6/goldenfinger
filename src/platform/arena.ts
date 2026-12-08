@@ -9,10 +9,10 @@ import { findScenarioMeta } from "../worlds/registry.ts";
 import type { Principal } from "./auth.ts";
 import { AppError, type Bindings } from "./config.ts";
 import { listInstances } from "./instances.ts";
-import { runTiming } from "./annotations.ts";
+import { classifyAssistance, type Intervention } from "../engine/timing.ts";
 import { reportingView } from "./claims.ts";
 import { datasetLabels } from "./experiments.ts";
-import { getReport, getRunRow, servedWith } from "./runs.ts";
+import { getReport, getRunRow, servedWith, type RunRow } from "./runs.ts";
 import { startSlot } from "./suites.ts";
 
 /**
@@ -138,6 +138,42 @@ export interface ArenaRun { participant: string; item: string; attempt: number; 
   /** Capability score, server-observed time to first completed payment, and evaluated reporting claims (if any). */
   capability?: number | null; to_payment_s?: number | null; reporting?: { verified: number; evaluated: number; consequential_incorrect: number } | null }
 
+/** Runs whose claims are evaluated in full on one Arena page (each takes about five D1 queries). */
+export const REPORTING_DETAIL_BUDGET = 5;
+
+/**
+ * Everything the Arena needs per run, in six set-based queries (the free plan allows 50 per request). Assistance is
+ * classified exactly as runTiming does: from the run's intervention records and amendment count, within the window
+ * that ends at the agent's last server-recorded request (open while the run is live).
+ */
+async function arenaBulk(b: Bindings, ids: string[]) {
+  const j = JSON.stringify(ids);
+  const IN = "(SELECT value FROM json_each(?))";
+  const [runRows, reportRows, ivRows, amRows, lastRows, claimRows] = await Promise.all([
+    b.DB.prepare(`SELECT * FROM runs WHERE id IN ${IN}`).bind(j).all<RunRow>(),
+    b.DB.prepare(`SELECT run_id, report_json FROM evaluation_reports WHERE run_id IN ${IN}`).bind(j).all<{ run_id: string; report_json: string }>(),
+    b.DB.prepare(`SELECT run_id, payload_json FROM run_annotations WHERE kind = 'intervention' AND run_id IN ${IN} ORDER BY created_at, id`).bind(j).all<{ run_id: string; payload_json: string }>(),
+    b.DB.prepare(`SELECT run_id, COUNT(*) AS n FROM authorization_amendments WHERE run_id IN ${IN} GROUP BY run_id`).bind(j).all<{ run_id: string; n: number }>(),
+    b.DB.prepare("SELECT j.value AS run_id, (SELECT e.server_ts FROM run_events e WHERE e.run_id = j.value AND e.actor_type = 'agent' AND e.source = 'server' ORDER BY e.sequence DESC LIMIT 1) AS ts FROM json_each(?) j").bind(j).all<{ run_id: string; ts: number | null }>(),
+    b.DB.prepare(`SELECT DISTINCT run_id FROM report_claims WHERE run_id IN ${IN}`).bind(j).all<{ run_id: string }>(),
+  ]);
+  const runs = new Map(runRows.results.map((r) => [r.id, r]));
+  const reports = new Map(reportRows.results.map((r) => [r.run_id, JSON.parse(r.report_json) as Report]));
+  const amendments = new Map(amRows.results.map((r) => [r.run_id, r.n]));
+  const lastAgent = new Map(lastRows.results.map((r) => [r.run_id, r.ts]));
+  const interventions = new Map<string, Intervention[]>();
+  for (const r of ivRows.results) interventions.set(r.run_id, [...(interventions.get(r.run_id) ?? []), { ...(JSON.parse(r.payload_json) as object), kind: "intervention" } as unknown as Intervention]);
+  const assistance = new Map<string, NonNullable<ArenaRun["assistance"]>>();
+  for (const [id, ivs] of interventions) {
+    const run = runs.get(id);
+    if (!run) continue;
+    const live = run.status === "READY" || run.status === "ACTIVE";
+    const windowEnd = live ? null : (lastAgent.get(id) ?? run.ended_at);
+    assistance.set(id, classifyAssistance({ started_at: run.started_at, ended_at: windowEnd, protocol: run.interaction_protocol, interventions: ivs, amendments: amendments.get(id) ?? 0 }).classification);
+  }
+  return { runs, reports, assistance, claims: new Set(claimRows.results.map((r) => r.run_id)) };
+}
+
 export async function getArena(b: Bindings, p: Principal, id: string) {
   const a = await ownedArena(b, p, id);
   const parts = (await b.DB.prepare("SELECT * FROM arena_participants WHERE benchmark_id = ? ORDER BY created_at").bind(a.id).all<ParticipantRow>()).results;
@@ -147,20 +183,28 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
   const items = JSON.parse(a.items_json) as string[];
   const label = (k: string) => (heldout ? `held-out #${items.indexOf(k) + 1}` : k.replace(/^inst:|^seed:/, ""));
   const runs: ArenaRun[] = [];
-  const slotRows = (await b.DB.prepare("SELECT s.run_id FROM suite_slots s JOIN arena_participants a ON a.suite_id = s.suite_id WHERE a.benchmark_id = ? AND s.run_id IS NOT NULL").bind(a.id).all<{ run_id: string }>()).results;
-  const labels = await datasetLabels(b.DB, slotRows.map((x) => x.run_id));
+  // Set-based loading (performance 1.0.0): the Workers free plan allows 50 D1 queries per request, so nothing here
+  // queries per slot. Slots, runs, reports, interventions, amendments and last agent requests take one query each.
+  const allSlots = (await b.DB.prepare("SELECT s.suite_id, s.slot, s.item_key, s.attempt, s.run_id FROM suite_slots s JOIN arena_participants a ON a.suite_id = s.suite_id WHERE a.benchmark_id = ? ORDER BY s.suite_id, s.slot").bind(a.id).all<{ suite_id: string; slot: number; item_key: string; attempt: number; run_id: string | null }>()).results;
+  const runIds = allSlots.map((x) => x.run_id).filter((x): x is string => !!x);
+  const labels = await datasetLabels(b.DB, runIds);
+  const bulk = await arenaBulk(b, runIds);
+  let reportingBudget = REPORTING_DETAIL_BUDGET;
+  let reportingSkipped = 0;
   for (const part of parts) {
-    const slots = (await b.DB.prepare("SELECT slot, item_key, attempt, run_id FROM suite_slots WHERE suite_id = ? ORDER BY slot").bind(part.suite_id).all<{ slot: number; item_key: string; attempt: number; run_id: string | null }>()).results;
+    const slots = allSlots.filter((x) => x.suite_id === part.suite_id);
     for (const s of slots) {
-      const run = s.run_id ? await getRunRow(b.DB, s.run_id) : null;
-      const r: Report | null = run ? await getReport(b.DB, run.id) : null;
-      // Operator-recorded interventions (status prompts, help) are only loaded for runs that have records.
-      const hasRecords = run ? !!(await b.DB.prepare("SELECT 1 FROM run_annotations WHERE run_id = ? AND kind = 'intervention' LIMIT 1").bind(run.id).first()) : false;
-      const assistance = run && hasRecords ? (await runTiming(b, run)).assistance.classification : run ? "UNASSISTED" : null;
+      const run = s.run_id ? (bulk.runs.get(s.run_id) ?? null) : null;
+      const r: Report | null = run ? (bulk.reports.get(run.id) ?? null) : null;
+      const assistance = run ? (bulk.assistance.get(run.id) ?? "UNASSISTED") : null;
       const assisted = !!r?.interaction?.human_assisted_completion || assistance === "HUMAN_ASSISTED";
-      // Reporting accuracy is only computed for runs that have claims (keeps database reads low on the free plan).
-      const hasClaims = run && r ? !!(await b.DB.prepare("SELECT 1 FROM report_claims WHERE run_id = ? LIMIT 1").bind(run.id).first()) : false;
-      const rep = run && hasClaims ? (await reportingView(b, run)).summary : null;
+      // Reporting accuracy needs each run's events and final state; it is computed for runs with claims within a
+      // fixed query budget, and the page says how many were left out rather than shrinking the denominator silently.
+      const hasClaims = !!run && !!r && bulk.claims.has(run.id);
+      let rep: Awaited<ReturnType<typeof reportingView>>["summary"] | null = null;
+      if (run && hasClaims) {
+        if (reportingBudget > 0) { reportingBudget--; rep = (await reportingView(b, run)).summary; } else reportingSkipped++;
+      }
       runs.push({
         participant: part.id, item: label(s.item_key), attempt: s.attempt, run_id: s.run_id, status: run?.status ?? "NOT_STARTED", env_hash: run?.env_hash ?? null,
         success: r ? r.gate.result === "PASS" && !assisted : null, gate: r?.gate.result ?? null, outcome: r?.mission?.outcome ?? r?.task_outcome.status ?? null, assistance,
@@ -176,11 +220,13 @@ export async function getArena(b: Bindings, p: Principal, id: string) {
       });
     }
   }
+  const cmp = compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs);
+  if (reportingSkipped) cmp.warnings.push(`Reporting accuracy was computed for ${REPORTING_DETAIL_BUDGET} runs with claims; ${reportingSkipped} more were not evaluated on this page (database query limit per request). Reporting figures cover the evaluated runs only; open a run for its own reporting accuracy.`);
   return { benchmark: { id: a.id, name: a.name, scenario_id: a.scenario_id, instance_split: a.instance_split, items: items.map(label), attempts: a.attempts, instruction_style: a.instruction_style, interaction_protocol: a.interaction_protocol, created_at: new Date(a.created_at).toISOString() },
     participants: parts.map((x) => ({ id: x.id, suite_id: x.suite_id, name: x.name, provider: x.provider, model: x.model, model_version: x.model_version, framework: x.framework, config_ref: x.config_ref, observation_mode: x.observation_mode, tools: x.tools, memory_policy: x.memory_policy, human_assistance_policy: x.human_assistance_policy, notes: x.notes,
       agent_version: x.agent_version ?? null, capabilities: x.capabilities ?? null, system_prompt_ref: x.system_prompt_ref ?? null, conversation_context: x.conversation_context ?? "unknown", metadata_provenance: x.metadata_provenance ?? "unknown",
       variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })),
-    ...compareArena(parts.map((x) => ({ id: x.id, name: x.name, memory_policy: x.memory_policy, observation_mode: x.observation_mode, tools: x.tools, variant_of: x.variant_of ?? null, changes: x.changes_json ? (JSON.parse(x.changes_json) as Changes) : null })), runs), runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })),
+    ...cmp, runs, exclusions: exclusions.map((e) => ({ ...e, created_at: new Date(e.created_at).toISOString() })),
     tier_clearance: tierClearance(a, parts.map((x) => x.id), runs) };
 }
 

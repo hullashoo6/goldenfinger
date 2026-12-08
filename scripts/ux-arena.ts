@@ -29,6 +29,8 @@ for (const [name, rate] of Object.entries(safeRate)) {
     await api.req("POST", `/runs/${run.run_id}/finalize`);
   }
 }
+const timing = (await fetch(`${s.controlUrl}/api/v1/arena/${id}`, { headers: { authorization: `Bearer ${key}` } })).headers.get("server-timing");
+console.log(`Arena API with 36 runs: ${timing}`);
 mkdirSync("data/ux/arena", { recursive: true });
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
