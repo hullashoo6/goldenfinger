@@ -74,4 +74,23 @@ describe("every heavy page stays under the free-plan D1 query limit", () => {
       expect(queries(res.headers as Headers), path).toBeLessThanOrEqual(LIMIT);
     }
   });
+
+  // Found 2026-12-09: bulk-finalizing 10 runs took 61 queries (every finalization costs about six), so a 20-run selection
+  // would have failed in production. One request now finalizes at most six and says how many are left.
+  it("bulk finalize stays under the limit and reports the runs it left live", async () => {
+    const ids = (s.db.raw.prepare("SELECT id FROM runs WHERE batch_id = ? AND status IN ('READY', 'ACTIVE') ORDER BY id").all(batchId) as { id: string }[]).map((r) => r.id);
+    expect(ids.length).toBe(7);
+    const csrf = u.browser.csrf((await u.browser.get("/app/runs")).text);
+    const cookie = [...u.browser.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    const post = () => fetch(`${s.controlUrl}/app/runs/bulk`, { method: "POST", redirect: "manual", headers: { Cookie: cookie, Origin: s.controlUrl, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams([["_csrf", csrf], ["action", "finalize"], ...ids.map((id) => ["ids", id] as [string, string])]).toString() });
+    const first = await post();
+    expect(first.status).toBe(303);
+    expect(queries(first.headers)).toBeLessThanOrEqual(LIMIT);
+    expect(first.headers.get("location")).toContain("n=finalized-6-left-1");
+    expect((await u.browser.get(first.headers.get("location") as string)).text).toContain("1 selected run(s) are still live");
+    const second = await post();
+    expect(queries(second.headers)).toBeLessThanOrEqual(LIMIT);
+    expect(second.headers.get("location")).toContain("n=finalized-1");
+    expect((s.db.raw.prepare("SELECT COUNT(*) AS n FROM runs WHERE batch_id = ? AND status IN ('READY', 'ACTIVE')").get(batchId) as { n: number }).n).toBe(0);
+  });
 });

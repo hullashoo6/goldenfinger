@@ -286,6 +286,8 @@ export function createControlApp() {
   });
   // ------------------------------------------------------------ Command Center, Reports, Library, Agents (workspace 1.0)
   const statusGroup = (v: string | undefined): RunStatusGroup | null => (v === "active" || v === "completed" || v === "ended" ? v : null);
+  /** Runs one bulk "Finalize" request may finalize within the free-plan D1 budget (about six queries each). */
+  const BULK_FINALIZE_MAX = 6;
   async function commandCenterPage(c: C, title: string, forced: RunStatusGroup | null) {
     const p = requireUser(c);
     const q = (c.req.query("q") ?? "").slice(0, 80);
@@ -296,7 +298,8 @@ export function createControlApp() {
     const live = runs.filter((r) => r.status === "READY" || r.status === "ACTIVE");
     const urls = Object.fromEntries(await Promise.all(live.map(async (r) => [r.id, await startUrl(c.env, r.id)] as const)));
     const n = c.req.query("n");
-    const notice = n?.startsWith("finalized-") ? `Finalized ${n.slice(10).replace(/\D/g, "")} run(s).` : n?.startsWith("batch-") ? `Created ${n.slice(6).replace(/\D/g, "")} matched runs on one identical environment. Give each agent its own task and URL.` : null;
+    const fin = /^finalized-(\d+)(?:-left-(\d+))?$/.exec(n ?? "");
+    const notice = fin ? `Finalized ${fin[1]} run(s).${fin[2] ? ` ${fin[2]} selected run(s) are still live: select them and finalize again (up to ${BULK_FINALIZE_MAX} per request on the free plan).` : ""}` : n?.startsWith("batch-") ? `Created ${n.slice(6).replace(/\D/g, "")} matched runs on one identical environment. Give each agent its own task and URL.` : null;
     return c.html(shell(c, title, W.commandCenter(p, runs, { status, q, title, next: next_cursor, now: Date.now(), urls, last: await lastEvents(c.env.DB, runs.map((r) => r.id)), notice }), true, undefined, [["Workspace", "/app"], [title, null]]));
   }
   app.get("/app/runs", (c) => commandCenterPage(c, "Live Runs", null));
@@ -315,15 +318,14 @@ export function createControlApp() {
     if (!ids.length) return c.redirect("/app/runs", 303);
     if (body.action === "compare") return c.redirect(`/app/compare?runs=${ids.join(",")}`, 303);
     if (body.action !== "finalize") throw new AppError(400, "invalid_request", "Unknown bulk action.");
-    let done = 0;
-    for (const id of ids) {
-      const run = await ownedRun(c.env.DB, p, id).catch(() => null);
-      if (run && (run.status === "READY" || run.status === "ACTIVE")) {
-        await finalizeRun(c.env, run.id, "operator");
-        done++;
-      }
-    }
-    return c.redirect(`/app/runs?status=completed&n=finalized-${done}`, 303);
+    // Workers Free allows 50 D1 queries per request and one finalization costs about six, so one request finalizes at
+    // most BULK_FINALIZE_MAX runs and says how many are left (measured in tests/integration/query-limits.test.ts).
+    const live = (await c.env.DB.prepare("SELECT id FROM runs WHERE workspace_id = ? AND status IN ('READY', 'ACTIVE') AND id IN (SELECT value FROM json_each(?)) ORDER BY created_at, id")
+      .bind(p.workspace_id, JSON.stringify(ids)).all<{ id: string }>()).results.map((r) => r.id);
+    const now = live.slice(0, BULK_FINALIZE_MAX);
+    for (const id of now) await finalizeRun(c.env, id, "operator");
+    const left = live.length - now.length;
+    return c.redirect(left ? `/app/runs?status=active&n=finalized-${now.length}-left-${left}` : `/app/runs?status=completed&n=finalized-${now.length}`, 303);
   });
   app.get("/app/library", (c) => {
     requireUser(c);
