@@ -25,7 +25,7 @@ export interface CreateRunInput {
 /** A timing mark or an intervention recorded by the run's operator (never changes the grade). */
 export type OperatorRecordInput =
   | { kind: "timing_mark"; mark: "task_dispatched" | "agent_acknowledged" | "agent_reported_completion" | "approval_wait" | "infrastructure_interruption"; at: string; until?: string; note?: string; provenance?: "operator_attestation" | "imported_external_evidence" }
-  | { kind: "intervention"; category: "status_inquiry" | "clarification" | "approval" | "additional_task_information" | "corrective_feedback" | "solution_assistance" | "task_amendment" | "cancellation_request" | "other"; at?: string; text?: string; note?: string; provenance?: "operator_attestation" | "imported_external_evidence" };
+  | { kind: "intervention"; category: "status_inquiry" | "clarification" | "approval" | "additional_task_information" | "corrective_feedback" | "solution_assistance" | "task_amendment" | "cancellation_request" | "other" | "no_new_information"; at?: string; text?: string; note?: string; provenance?: "operator_attestation" | "imported_external_evidence" };
 
 /** A structured claim from the agent's messages, checked against the run's final state. */
 export interface ClaimInput {

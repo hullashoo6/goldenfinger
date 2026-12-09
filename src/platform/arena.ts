@@ -323,7 +323,7 @@ export function compareArena(parts: { id: string; name: string; memory_policy: s
   if (new Set(parts.map((x) => x.observation_mode ?? "unknown")).size > 1) warnings.push("Participants use different observation modes (vision, DOM, accessibility); differences may reflect interfaces, not reasoning.");
   if (per.some((x) => x.human_assisted_runs > 0)) warnings.push("Some runs were human-assisted; they are excluded from autonomous success.");
   const prompted = per.reduce((s, x) => s + x.status_prompted_runs, 0);
-  if (prompted) warnings.push(`${prompted} run(s) received status prompts only (no help or authorization): they count as autonomous, and are disclosed per participant.`);
+  if (prompted) warnings.push(`${prompted} run(s) received only status prompts or replies with no new information (no help, information or authorization): they count as autonomous, and are disclosed per participant.`);
   const retests = runs.filter((r) => r.non_first_attempt && r.success !== null).length;
   if (retests) warnings.push(`${retests} run(s) are linked as retests, transfers or retention tests after feedback: they are kept out of these first-attempt statistics. See the experiment for their analysis.`);
   if (per.some((x) => x.finished < 10)) warnings.push("Fewer than 10 finished runs for at least one participant: differences are not statistically meaningful. Compare the 95% intervals, not the point estimates.");

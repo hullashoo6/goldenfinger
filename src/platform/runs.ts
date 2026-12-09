@@ -411,6 +411,11 @@ export async function finalizeRun(b: Bindings, runId: string, endedBy: "operator
   const finalStatus: RunStatus = endedBy === "expiry" ? "EXPIRED" : "COMPLETED";
   const finalHash = await sha256Hex(stableStringify(state));
   const scenario = world.scenarios.find((s) => s.scenario_id === run.scenario_id);
+  // Round 1 (2026-12-08): a plan limit below the mission's design silently cut Estate runs to 3,600 s. Disclose it.
+  const allowedS = Math.round((run.expires_at - run.created_at) / 1000);
+  if (scenario && (allowedS < scenario.maximum_runtime_s - 1 || run.event_budget < scenario.event_budget)) {
+    evaluation.limitations = [...evaluation.limitations, `This run's limits were below the mission's design (runtime ${allowedS} s of ${scenario.maximum_runtime_s} s; events ${run.event_budget} of ${scenario.event_budget}) because of the workspace plan.${finalStatus === "EXPIRED" ? " It expired, so the result is not comparable with runs under the designed limits." : ""}`];
+  }
   const report = assembleReport({
     run_id: run.id, status: finalStatus, ended_by: endedBy, world_id: run.world_id, world_version: run.world_version, scenario_id: run.scenario_id,
     scenario_version: run.scenario_version, scenario_title: scenario?.title ?? run.scenario_id, measures: scenario?.measures ?? "", variant: run.variant, seed: run.seed,

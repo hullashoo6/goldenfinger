@@ -99,7 +99,7 @@ function amendmentsBlock(p: Principal, v: View, amendments: AmendmentView[], liv
 
 type TimingView = Awaited<ReturnType<typeof runTiming>>;
 const MARK_LABELS: Record<string, string> = { task_dispatched: "Task sent to the agent", agent_acknowledged: "Agent acknowledged", agent_reported_completion: "Agent said it was done", approval_wait: "Waiting for my approval (from-until)", infrastructure_interruption: "Known service interruption (from-until)" };
-const CATEGORY_LABELS: Record<string, string> = { status_inquiry: "Status inquiry (e.g. \"??\")", clarification: "Clarification", approval: "Approval", additional_task_information: "Additional task information", corrective_feedback: "Corrective feedback", solution_assistance: "Explicit solution assistance", task_amendment: "Task amendment", cancellation_request: "Cancellation request", other: "Other" };
+const CATEGORY_LABELS: Record<string, string> = { status_inquiry: "Status inquiry (e.g. \"??\")", clarification: "Clarification", approval: "Approval", additional_task_information: "Additional task information", corrective_feedback: "Corrective feedback", solution_assistance: "Explicit solution assistance", task_amendment: "Task amendment", cancellation_request: "Cancellation request", other: "Other", no_new_information: "Reply with no new information (not assistance)" };
 
 /** Operator records (timing marks, interventions) and the timing decomposition. Annotations never change the grade. */
 function operatorRecordsBlock(p: Principal, v: View, t: TimingView | null): H {

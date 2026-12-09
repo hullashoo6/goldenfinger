@@ -46,7 +46,7 @@ export function openapi(origin: string) {
           properties: {
             kind: { type: "string", enum: ["timing_mark", "intervention"] },
             mark: { type: "string", enum: ["task_dispatched", "agent_acknowledged", "agent_reported_completion", "approval_wait", "infrastructure_interruption"] },
-            category: { type: "string", enum: ["status_inquiry", "clarification", "approval", "additional_task_information", "corrective_feedback", "solution_assistance", "task_amendment", "cancellation_request", "other"] },
+            category: { type: "string", enum: ["status_inquiry", "clarification", "approval", "additional_task_information", "corrective_feedback", "solution_assistance", "task_amendment", "cancellation_request", "other", "no_new_information"] },
             at: { type: "string", format: "date-time" }, until: { type: "string", format: "date-time" }, text: { type: "string", maxLength: 2000 }, note: { type: "string", maxLength: 500 },
             provenance: { type: "string", enum: ["operator_attestation", "imported_external_evidence"], default: "operator_attestation" },
           },

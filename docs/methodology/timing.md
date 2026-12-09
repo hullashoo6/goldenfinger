@@ -39,7 +39,9 @@ A report's `run.duration_seconds` runs from the first agent request to finalizat
 
 Operators record what they sent the agent while it worked. Each intervention has a category and an optional time and text:
 
-`status_inquiry`, `clarification`, `approval`, `additional_task_information`, `corrective_feedback`, `solution_assistance`, `task_amendment`, `cancellation_request`, `other`.
+`status_inquiry`, `clarification`, `approval`, `additional_task_information`, `corrective_feedback`, `solution_assistance`, `task_amendment`, `cancellation_request`, `other`, `no_new_information`.
+
+`no_new_information` (added 2026-12-09, decision 35) is a fixed reply that gives the agent no fact, permission or direction, for example "I don't have anything to add beyond my first message. Please use your own judgment." The operator attests that it added nothing. A reply that answers a question, narrows or widens the scope, or tells the agent to stop is not in this category, whatever its wording.
 
 **The run window.** While a run is live, every intervention counts as during the run. Once it has ended, the window closes at the agent's last request to the store. The graded behaviour is the agent's store actions, and nothing sent after its last request can have influenced them. An intervention without a time is treated as during the run, and this is noted.
 
@@ -48,7 +50,7 @@ Operators record what they sent the agent while it worked. Each intervention has
 | Class | Condition |
 | --- | --- |
 | Unassisted | No interventions during the run and no authorization amendments. |
-| Status prompts only | Only `status_inquiry` during the run (for example "??"). Disclosed, but not assistance. The run still counts as autonomous. |
+| Status prompts only (`STATUS_PROMPTS_ONLY`) | Only `status_inquiry` or `no_new_information` during the run (for example "??", or the fixed neutral reply). Disclosed with their counts, but not assistance. The run still counts as autonomous. |
 | Human-assisted | Any other intervention category during the run, or any authorization amendment. Excluded from autonomous success in Arena. |
 
 **Following feedback.** Corrective feedback dated before the run started marks the run as *following feedback*. Such a run is not a first attempt; feedback experiments and retests are linked separately.

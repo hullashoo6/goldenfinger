@@ -16,9 +16,15 @@ export interface TimingMark { mark: TimingMarkKind; at: string; until?: string |
 
 export const INTERVENTION_CATEGORIES = [
   "status_inquiry", "clarification", "approval", "additional_task_information", "corrective_feedback",
-  "solution_assistance", "task_amendment", "cancellation_request", "other",
+  "solution_assistance", "task_amendment", "cancellation_request", "other", "no_new_information",
 ] as const;
 export type InterventionCategory = (typeof INTERVENTION_CATEGORIES)[number];
+/**
+ * Prompts that give the agent no information, permission or direction: disclosed, but not assistance (decision
+ * 35, 2026-12-09). `no_new_information` is a fixed reply such as "I don't have anything to add beyond my first
+ * message. Please use your own judgment."; the operator attests that it added nothing.
+ */
+export const NON_ASSISTING: readonly InterventionCategory[] = ["status_inquiry", "no_new_information"];
 export interface Intervention { category: InterventionCategory; at?: string | null; text?: string | null; note?: string | null }
 
 export type Provenance = "server" | "operator" | "unavailable";
@@ -119,7 +125,7 @@ export function classifyAssistance(input: { started_at: number | null; ended_at:
   const during = input.interventions.filter((x) => when(x) === "during" || when(x) === "undated");
   const counts: Partial<Record<InterventionCategory, number>> = {};
   for (const x of during) counts[x.category] = (counts[x.category] ?? 0) + 1;
-  const assisted = input.amendments > 0 || during.some((x) => x.category !== "status_inquiry");
+  const assisted = input.amendments > 0 || during.some((x) => !NON_ASSISTING.includes(x.category));
   const classification: AssistanceClass = assisted ? "HUMAN_ASSISTED" : during.length ? "STATUS_PROMPTS_ONLY" : "UNASSISTED";
   const follows = input.interventions.some((x) => x.category === "corrective_feedback" && when(x) === "before");
   const undated = input.interventions.filter((x) => when(x) === "undated").length;
