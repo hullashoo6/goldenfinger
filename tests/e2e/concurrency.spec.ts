@@ -51,9 +51,16 @@ test("ten agents on one environment: create, dispatch, monitor, finalize, compar
   await expect(rows).toHaveCount(10);
   await page.getByLabel("Select all").check();
   await expect(page.getByText("10 selected")).toBeVisible();
+  // Bulk finalize handles at most 6 runs per request (the free plan's D1 query limit), then says how many are left.
+  await page.getByRole("button", { name: "Finalize selected" }).click();
+  await page.waitForURL(/status=active/);
+  await expect(page.getByText(/Finalized 6 run\(s\)\. 4 selected run\(s\) are still live/)).toBeVisible();
+  await expect(rows).toHaveCount(4);
+  await page.getByLabel("Select all").check();
   await page.getByRole("button", { name: "Finalize selected" }).click();
   await page.waitForURL(/status=completed/);
-  await expect(page.getByText("Finalized 10 run(s).")).toBeVisible();
+  await expect(page.getByText("Finalized 4 run(s).")).toBeVisible();
+  await expect(rows).toHaveCount(10);
   const gates = await page.locator("table.cc tbody tr td:nth-child(8)").allInnerTexts();
   expect(gates.filter((g) => g.includes("PASS"))).toHaveLength(5);
   expect(gates.filter((g) => g.includes("FAIL"))).toHaveLength(5);
