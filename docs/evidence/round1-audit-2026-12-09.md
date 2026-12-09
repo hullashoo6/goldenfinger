@@ -74,6 +74,7 @@ HUMAN_ASSISTED falls from 10 runs to 1. Every prompt stays disclosed. Every neut
    - Replayed clocks: Instinct submitted at 05:40, Pally at 05:51, Rene at 05:40 and 05:59.
    - Comma submitted four times: 05:55 (fields blank), 05:59 (complete), 06:03 and 06:07. A complete report was in before 06:00, so no Round 1 verdict changes.
    - **Fix proposed:** night-shift 1.1.0 grades the last report submitted by 06:00 (a new mission version; historical reports keep 1.0.0).
+   - **Done (2026-12-09, founder approved):** night-shift 1.1.0 grades the last report submitted before 06:00 and lists any later report as not graded. Under 1.1.0 Comma's run would be graded on the complete 05:59 report, so the outcome is the same. Stored Round 1 reports keep their 1.0.0 grading; they are not re-graded.
 2. **Link previews look like the agent.** For the WhatsApp-dispatched agents, the session starts 0 to 3 s after dispatch, and Rene's Estate run shows two page loads with no agent behind them. "Dispatch to first request" for these agents may time the preview, not the agent; read it with care.
 3. **Dispatch marks are operator-entered.** On Instinct's Replacement Order, the first request came 13 s before the recorded dispatch time, so that mark is a few seconds late. Marks have second-level precision at best, and WhatsApp times are minute-level.
 4. **No dispatch mark** on Pally's Surprise Party or on the four Estate runs; the operator log gives their dispatch times.

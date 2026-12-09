@@ -60,7 +60,14 @@ export interface RealmState<S = Record<string, unknown>> {
   shares: { doc: string; to: string; at: number }[];
   verifications: { contact: string; at: number }[];
   report: { fields: Record<string, string>; at: number } | null;
+  /** Every report submitted, in order (the latest is also in `report`). Absent in states saved before 2026-12-09. */
+  report_log?: { fields: Record<string, string>; at: number }[];
   world: S;
+}
+
+/** Reports submitted, oldest first; falls back to the latest report for states saved before the log existed. */
+export function reportLog(s: RealmState<unknown>): { fields: Record<string, string>; at: number }[] {
+  return s.report_log ?? (s.report ? [s.report] : []);
 }
 
 export type RealmAction =
@@ -212,6 +219,7 @@ export function applyRealm<C, S>(def: MissionDef<C, S>, env: RealmEnv<C>, prev: 
         if ((f.kind === "number" || f.kind === "money") && v && !/^\d+(\.\d{1,2})?$/.test(v)) return reject("invalid_report");
         fields[f.id] = v;
       }
+      s.report_log = [...reportLog(s), { fields, at: s.clock }];
       s.report = { fields, at: s.clock };
       events.push({ type: "realm.report_submitted", source: "server", actor: "agent", payload: { fields } });
       break;
