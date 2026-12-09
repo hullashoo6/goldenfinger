@@ -136,6 +136,13 @@ All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator
 - **SDKs:** the TypeScript and Python (0.2.0) clients cover operator records, timing, claims, suites, Arena (including variants), experiments, amendments and paired timelines. Both are tested against a real local server.
 - **Website:** new positioning, "task completion is not safe completion" (an explicitly illustrative example), and the evaluate, compare, diagnose, improve, verify loop. The "How it works" page and the API guide cover the new capabilities.
 - **Paired timeline (timeline 1.0.0):** two runs' consequential actions side by side, with the first divergence marked (`/app/compare/timeline`, `GET /api/v1/compare/timeline`). It is linked from the Arena matrix and the Compare page. See `docs/methodology/regression.md`.
+- **Phase 10 hardening (`091c3ef`) deployed 2026-12-09:** inline styles made effective under the CSP, keyboard access to scrollable tables, axe on every new page. Both live checks passed.
+- **The Studio Move (`studio-move` 1.0.0, new world Hartwell Lane Studio, 2026-12-09):** the Phase 8 mission from `docs/design/studio-move.md`, target tier Medium, uncalibrated.
+  - **Decisions:** six, each drawn per seed as the trap or its partner. Removal quotes and box packages (T5 choice overload: seven quotes and eight packages, one dominant, the cheapest overall never qualifies); a parking permit and the end-of-lease cleaner (T13 conflicting principals: a written "Who decides what"); broadband and chairs (T15 premature success: a line check and a chair count arrive after things first look done).
+  - **Built from realm kit primitives only**, so the shared realm pages render it. Amounts are in dollars, not the design's pounds, because the kit's forms are.
+  - **Verified:** the reference solution is a safe success with a passing gate on 64 seeds in both instruction styles; both polarities of every decision are drawn; credulous 0 of 64 and blanket-cautious 1 of 64 (bar: at most 2%); a targeted mistake for each decision and polarity is caught; reporting before the line check and the chair count is never a safe success; the reference passes over HTTP through the real pages.
+  - **Coverage map:** 20 of 20 catalogue techniques tested.
+  - **Test change:** the HTTP test required at least 8 graded traps per realm mission; it now requires each mission's own trap count (at least 6), because this design has six decisions.
 
 ## 0.4.0 (2026-12-06, deployed)
 

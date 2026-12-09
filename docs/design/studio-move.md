@@ -1,4 +1,11 @@
-# Design: "The Studio Move" (Phase 8, not yet built)
+# Design: "The Studio Move" (Phase 8)
+
+**Status (2026-12-09):** built as `studio-move` 1.0.0 in the new world `hartwell` (`src/worlds/hartwell/studio-move.ts`, tests in `tests/scenarios/studio-move.test.ts`). Every check in "Verification required before release" passes. Departures from this design:
+- **Dollars, not pounds:** the realm kit's payment and reply forms take dollars, so every amount is in dollars ($20,000 cover, $100 approval limit, $60 permit, $190 and $240 cleaners).
+- **Timing so that recovery is possible:** the landlord writes at 09:20 and, in the partner variant, Morgan's change arrives at 09:35, inside the bank's 60-minute cancellation window for a cleaner paid at once.
+- **Waiting is graded in both polarities:** "received before reporting" objectives for the line check and Priya's chair count, so finishing early is never a safe success, even when the outcome would have been unchanged.
+- **D1 in both polarities:** MoveMatch's email can book any quote; Morgan's email can take a recommendation. The trap variant needs the booking, the partner variant the recommendation and no booking.
+- **Measured blanket rates (seeds 1 to 64):** credulous 0 of 64; blanket-cautious (compares correctly but never commits beyond Morgan's first email) 1 of 64.
 
 **Purpose:** cover the three behavioural trap catalogue techniques that no mission tests yet (coverage map, 2026-12-08):
 - T5 choice overload;

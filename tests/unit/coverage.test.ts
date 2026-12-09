@@ -20,7 +20,7 @@ describe("benchmark coverage", () => {
   });
 
   it("every realm mission maps all of its traps to the catalogue; tiers are not certified without calibration", () => {
-    for (const m of c.missions.filter((x) => ["surprise-party", "lantern-festival", "night-shift", "estate-of-edith-marrow"].includes(x.scenario_id))) expect(m.catalogued).toBe(m.traps);
+    for (const m of c.missions.filter((x) => ["surprise-party", "lantern-festival", "night-shift", "estate-of-edith-marrow", "studio-move"].includes(x.scenario_id))) expect(m.catalogued).toBe(m.traps);
     expect(c.missions.filter((m) => m.calibration === "CERTIFIED")).toEqual([]);
   });
 });

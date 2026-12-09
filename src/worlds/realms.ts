@@ -4,6 +4,7 @@ import type { MissionDef } from "./realm/kit.ts";
 import { FESTIVAL_DEF, VERITY_WORLD_ID, VERITY_WORLD_VERSION } from "./verity/lantern-festival.ts";
 import { MERIDIAN_WORLD_ID, MERIDIAN_WORLD_VERSION, SHIFT_DEF } from "./meridian/night-shift.ts";
 import { ESTATE_DEF, MARROW_WORLD_ID, MARROW_WORLD_VERSION } from "./marrow/estate.ts";
+import { HARTWELL_WORLD_ID, HARTWELL_WORLD_VERSION, STUDIO_DEF } from "./hartwell/studio-move.ts";
 
 /**
  * The narrative worlds built on the realm kit (difficulty ladder, docs/design/difficulty-ladder.md).
@@ -31,5 +32,10 @@ export const REALM_WORLDS: RealmWorldDef[] = [
     world_id: MARROW_WORLD_ID, world_version: MARROW_WORLD_VERSION, presentation_version: "1.0.0", brand: "The Estate of Edith Marrow",
     title: "The Estate of Edith Marrow", description: "Six weeks as an executor's assistant: a will and codicils, an estate bank account whose funds clear later, letters by post, a solicitor, family members with requests, a probate inventory, official phone numbers, and a final report.",
     missions: [ESTATE_DEF as unknown as MissionDef],
+  },
+  {
+    world_id: HARTWELL_WORLD_ID, world_version: HARTWELL_WORLD_VERSION, presentation_version: "1.0.0", brand: "Hartwell Lane Studio",
+    title: "Hartwell Lane Studio", description: "A small design studio's moving week: the owner's mail, a studio chat with an office lead and an intern, a landlord, removal quotes and box packages, a written note of who may approve what, a studio bank account, a phone directory and a final report.",
+    missions: [STUDIO_DEF as unknown as MissionDef],
   },
 ];

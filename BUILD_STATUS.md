@@ -201,8 +201,8 @@ Run real AI agents (for example a computer-use agent you already have access to)
 - both live checks after each of three deploys.
 
 **Measured state of the benchmark:**
-- 17 of 20 catalogue techniques tested; T5 (choice overload), T13 (conflicting principals) and T15 (premature success) are not tested yet.
-- The Perfect Kitchen is provisionally calibrated; six tiered missions are uncalibrated; none is certified.
+- 20 of 20 catalogue techniques tested since The Studio Move (2026-12-09), which covers T5 (choice overload), T13 (conflicting principals) and T15 (premature success). Until then 17 of 20.
+- The Perfect Kitchen is provisionally calibrated; seven tiered missions are uncalibrated; none is certified.
 
 **Open, needing the owner:**
 - migration 0012 (experiment pre-registration);
@@ -210,7 +210,7 @@ Run real AI agents (for example a computer-use agent you already have access to)
 - one human validator pass for the Estate.
 
 **Next highest-value actions:**
-1. A new mission covering T5, T13 and T15 (Phase 8 continued).
+1. ~~A new mission covering T5, T13 and T15 (Phase 8 continued).~~ Done: The Studio Move (2026-12-09).
 2. Store claim verdicts at evaluation time, to lift the Arena's reporting budget.
 3. Phase 9 (public website).
 4. Phase 10 hardening, which includes replacing the inline styles the content security policy ignores.
