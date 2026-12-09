@@ -2,7 +2,16 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
-## 0.5.0 (unreleased)
+## 0.5.0 (release candidate, 2026-12-09; not tagged)
+
+**Release candidate verification (2026-12-09, everything below deployed):**
+- 646 unit and integration tests (54 files), typecheck and policy checks (278 files) pass.
+- 27 browser tests (desktop and mobile) pass.
+- Mutation check: all 26 evaluator mutations killed (`docs/evidence/mutation-results.md`). It covers the shopping evaluator, the gate, mission semantics and authorization; realm missions are covered by their own targeted-mistake tests.
+- Production: both live checks pass after every deploy; the ten-session probe has 0 server errors, 0 rejections and 0 isolation problems (`docs/evidence/concurrency-2026-12-08.md`, section 5).
+- **Not done:** the version tag (waiting for the founder); external security review; calibration (no mission is certified).
+
+**In this release:** version integrity, timing and operator records, reporting accuracy, adaptation experiments, regression comparisons, the counterfactual Kitchen pair, the difficulty ladder (four realm worlds) and The Studio Move, the application shell and Command Center, matched batches, report layout 2.0, Arena leaderboard, agent diagnostics, the experiment planner and pre-registration, the coverage map (20 of 20), performance 1.0.0 and the Phase 10 hardening. Details follow.
 
 - **Version integrity.** Runs record the code versions that served them (store presentation, scenario rules, evaluation, scoring; migration 0006). Reports (schema 1.4.0) state which versions generated, served and graded each run, and disclose any difference. Historical reports keep their recorded versions, and the report page discloses a cross-version grading derived from what they recorded. Comparisons and Arena warn when matched runs were graded or served differently. An Arena item counts as controlled only when its hashes **and** methodology match. See `docs/methodology/versioning.md`.
 - **Resolved:** the "Perfect Kitchen 1.2.0 headline, 1.1.0 metadata" report. A 1.1.0 environment was graded by the 1.2.0 rules. Re-grading all 13 frozen production runs under both rule versions reproduces every stored verdict.

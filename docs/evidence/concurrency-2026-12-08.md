@@ -79,3 +79,19 @@ Timing (local Node server with SQLite): shopping and ordering 354 ms in parallel
   1. Compare server time over a full day of traffic in the Cloudflare dashboard (owner access).
   2. Measure from a client in a well-connected region.
   3. Collect concurrent runs of real AI agents.
+
+## 5. Production re-run (2026-12-09, Phase 10)
+
+`scripts/concurrency-probe.ts 10` against production at 2026-12-09T13:35:57Z, after deploying `091c3ef`, The Studio Move and the bulk-finalize fix. Scripted HTTP shoppers, not AI agents; run from the founder's machine over IPv4.
+
+| Phase | Requests | Server p50 | Server p95 | Max queries | 5xx | 429 |
+|---|---|---|---|---|---|---|
+| Create batch (10 runs) | 1 | 394 ms | 394 ms | 36 | 0 | 0 |
+| Shop and order | 110 | 51 ms | 119 ms | 4 | 0 | 0 |
+| Status snapshot | 1 | 35 ms | 35 ms | 3 | 0 | 0 |
+| Finalize | 20 | 248 ms | 1,959 ms | 10 | 0 | 0 |
+| Verify | 20 | 64 ms | 726 ms | 4 | 0 | 0 |
+
+**Results:** 155 requests, 0 server errors, 0 rejections, 0 isolation problems, 0 shop failures. Every request stayed under the 50-query limit (highest: batch creation, 36).
+
+**Limits of this evidence:** client latency includes the network from the founder's machine; the probe does not see Cloudflare CPU time or D1 row usage.
