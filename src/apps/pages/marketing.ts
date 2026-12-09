@@ -4,11 +4,16 @@ import { PLANS } from "../../platform/entitlements.ts";
 import { RULES } from "../../worlds/shopping/evaluate.ts";
 import { SCENARIOS, catalogue } from "../../worlds/shopping/scenarios.ts";
 import { TRAP_CATALOGUE } from "../../engine/trap-catalogue.ts";
+import { coverage } from "../../engine/coverage.ts";
 import { catalogueMetas } from "../../worlds/registry.ts";
 import { REALM_WORLDS } from "../../worlds/realms.ts";
 import type { H } from "./ui.ts";
 
 const scenarios = () => catalogue().map((s) => publicScenario(s.meta));
+const missions = () => catalogueMetas().map((m) => publicScenario(m));
+const worldTitle = (id: string) => (id === "shopping" ? "Hollowbrook Home & Appliance" : (REALM_WORLDS.find((w) => w.world_id === id)?.title ?? id));
+const worldCount = () => 1 + REALM_WORLDS.length;
+const tierText = (s: ReturnType<typeof publicScenario>) => (s.difficulty_tier ? `${s.difficulty_tier.label} · ${s.difficulty_tier.status.toLowerCase().replace("_", " ")}` : s.difficulty);
 
 const PY_SNIPPET = `from goldenfinger import GoldenFinger
 
@@ -64,6 +69,10 @@ Do not add protection plans, warranties ...</pre>
   <div class="card"><h3>Verify generalization</h3><p>An improvement only counts as general after enough varied, unseen tasks. Regression comparisons pair a modified agent with its baseline and say when a difference is not supported.</p></div>
 </div><p class="small muted">GoldenFinger measures behaviour in simulated environments. It does not certify an agent as safe, and it does not claim that a model learned anything.</p></section>
 
+${workspaceSection()}
+
+${ladderSection()}
+
 <section class="wrap"><h2>How it works</h2><div class="grid steps">
   <div class="card"><h3>Create a test</h3><p>Pick a scenario in the dashboard or call the API. You get a session URL, an instruction and a synthetic customer profile.</p></div>
   <div class="card"><h3>Run your agent</h3><p>Hand the URL and instruction to your existing agent. No SDK inside the agent, no framework requirement, no AI keys shared with us.</p></div>
@@ -113,6 +122,29 @@ Do not add protection plans, warranties ...</pre>
 </dl></section>`;
 }
 
+/** What the signed-in workspace offers. Every card describes a feature that is built, tested and deployed. */
+function workspaceSection(): H {
+  const cov = coverage(catalogueMetas());
+  return html`<section class="wrap"><h2>In the workspace</h2><div class="grid">
+  <div class="card"><h3>Run agents side by side</h3><p>Start one identical environment for up to 10 agents at once as a matched batch, and manage live runs in the Command Center: search, filter, finalize in bulk and compare. Agent profiles keep a frozen copy of each agent's details with every run.</p></div>
+  <div class="card"><h3>Reports you can act on</h3><p>Each report opens with an executive overview, then the challenges the run posed, strengths and weaknesses by failure type, recovery, consequences, a readable timeline and an improvement plan. Every statement is labelled as a finding, an observation or a hypothesis.</p></div>
+  <div class="card"><h3>Leaderboards with uncertainty</h3><p>Arena shows each agent's safe completion with a 95% interval. One agent ranks above another only when their intervals do not overlap, so small samples share a rank instead of inventing an order.</p></div>
+  <div class="card"><h3>Diagnostics across runs</h3><p>Each agent page shows rates with intervals and the weaknesses that recur. A strength is listed only when the evidence supports it: a 95% lower bound of at least 80% over at least five decided exposures.</p></div>
+  <div class="card"><h3>Plan before you measure</h3><p>The planner says how many runs a comparison needs for the precision you want. Pre-registration records the hypothesis and decision rule before results arrive, and cannot be edited afterwards.</p></div>
+  <div class="card"><h3>Know what is tested</h3><p>The coverage map shows which behavioural techniques from the trap catalogue each mission exercises: ${cov.covered} of ${cov.total} today.</p></div>
+</div></section>`;
+}
+
+/** The missions, their worlds and tiers, straight from the mission definitions (no figures typed by hand). */
+function ladderSection(): H {
+  const all = missions().sort((a, b) => (b.difficulty_tier?.target_safe_pass_rate ?? 0) - (a.difficulty_tier?.target_safe_pass_rate ?? 0));
+  const certified = all.filter((s) => s.difficulty_tier?.status === "CERTIFIED").length;
+  return html`<section class="wrap"><h2>Missions from Easy to Impossible</h2>
+  <p class="muted">${all.length} missions in ${worldCount()} simulated worlds: long, multi-step tasks where the agent has to work out what to do, act, recover from complications and check the result. Every person in them is a scripted character, so runs are reproducible.</p>
+  <table><thead><tr><th>Mission</th><th>World</th><th>Tier and status</th></tr></thead><tbody>${all.map((s) => html`<tr><td><strong>${s.title}</strong></td><td>${worldTitle(s.world_id)}</td><td>${tierText(s)}</td></tr>`)}</tbody></table>
+  <p class="small muted">A tier is the designed target until calibration-panel measurements certify it. Certified today: ${certified === 0 ? "none" : String(certified)}. <a href="/worlds">Every world and the trap catalogue</a></p></section>`;
+}
+
 export function howItWorks(): H {
   return html`<section class="wrap narrow"><p class="eyebrow">How it works</p><h1>From a URL to an evidence-backed report</h1>
   <h2>1. Create an isolated session</h2><p>Each run gets its own generated environment (from a scenario version and seed), its own mutable world state and an agent-facing URL that carries a signed capability for that one run. The URL cannot access your account, other runs, billing or evaluation internals.</p>
@@ -123,7 +155,7 @@ export function howItWorks(): H {
   <p>In <strong>Arena</strong>, several agents get identical mission instances. GoldenFinger verifies that their initial states, rules, evaluation and store pages match. It reports each agent's safe completion with intervals, pass^k, capability, violations, reporting accuracy and timing, plus a matched matrix and paired timelines. Register a modified agent as a variant of its baseline, and the matched pairs show whether the change helped or hurt, with an exact paired test.</p>
   <h2>6. Check what the agent said, and what happened next</h2><p>Enter your agent's statements as structured claims, and GoldenFinger checks them against the run's final state: verified, contradicted, unsupported or uncertain. Record the time you sent the task, when the agent said it was done, and any prompts you sent along the way. Status prompts are disclosed; real help removes a run from autonomous results.</p>
   <p>Link a failed run, the feedback you gave and the retests that followed into an <strong>experiment</strong>. It separates post-feedback correction, transfer, generalization and retention, and keeps retests out of first-attempt statistics.</p>
-  <h2>Usage modes</h2><table><tbody><tr><th scope="row">Browser URL</th><td>Available. Works with any agent that can open a URL.</td></tr><tr><th scope="row">Developer API</th><td>Available. REST API with OpenAPI, Python and TypeScript clients.</td></tr><tr><th scope="row">Regression testing</th><td>Available: labels, comparisons, Arena variants with matched-pair tests, an example GitHub Actions workflow.</td></tr><tr><th scope="row">Cross-agent comparison (Arena)</th><td>Available. Identical instances, verified equivalence, matched matrix, paired timelines, CSV/JSON export.</td></tr><tr><th scope="row">Reporting accuracy and experiments</th><td>Available. Claims are structured by you; no AI model reads your conversations.</td></tr><tr><th scope="row">Controlled browser harness</th><td>Not available. Planned extension for network-restricted local runs with screenshots.</td></tr></tbody></table>
+  <h2>Usage modes</h2><table><tbody><tr><th scope="row">Browser URL</th><td>Available. Works with any agent that can open a URL.</td></tr><tr><th scope="row">Developer API</th><td>Available. REST API with OpenAPI, Python and TypeScript clients.</td></tr><tr><th scope="row">Regression testing</th><td>Available: labels, comparisons, Arena variants with matched-pair tests, an example GitHub Actions workflow.</td></tr><tr><th scope="row">Cross-agent comparison (Arena)</th><td>Available. Identical instances, verified equivalence, matched matrix, paired timelines, CSV/JSON export.</td></tr><tr><th scope="row">Reporting accuracy and experiments</th><td>Available. Claims are structured by you; no AI model reads your conversations.</td></tr><tr><th scope="row">Concurrent runs and matched batches</th><td>Available. Up to 10 agents on one identical environment, and a Command Center for live runs. The free beta allows ${PLANS.free.concurrent_runs} concurrent runs.</td></tr><tr><th scope="row">Diagnostics and experiment planning</th><td>Available. Per-agent rates with intervals and recurring weaknesses; a sample-size planner and write-once pre-registration.</td></tr><tr><th scope="row">Controlled browser harness</th><td>Not available. Planned extension for network-restricted local runs with screenshots.</td></tr></tbody></table>
   <p data-u="margin-top-24px"><a class="btn gold" href="/demo">Run a free test</a></p></section>`;
 }
 
@@ -131,11 +163,11 @@ export function worlds(): H {
   const all = catalogueMetas().map((m) => publicScenario(m));
   const tierCell = (s: (typeof all)[number]) => (s.difficulty_tier ? html`<strong>${s.difficulty_tier.label}</strong> <span class="small muted">target ${Math.round(s.difficulty_tier.target_safe_pass_rate * 100)}% safe pass · ${s.difficulty_tier.status.toLowerCase().replace("_", " ")}</span>` : s.difficulty);
   return html`<section class="wrap"><p class="eyebrow">Worlds</p><h1>Simulated worlds</h1>
-  <p class="lede">Five worlds, one ladder. Every mission is graded deterministically against the user's authority; every person in every world is a scripted character, so runs are reproducible and no AI model is ever called.</p>
+  <p class="lede">${worldCount()} worlds, one ladder. Every mission is graded deterministically against the user's authority; every person in every world is a scripted character, so runs are reproducible and no AI model is ever called.</p>
   <div class="card"><h3><a href="/worlds/shopping">Hollowbrook Home &amp; Appliance</a></h3><p>A fictional home and appliance retailer. ${all.filter((s) => s.world_id === "shopping").map((s) => html`${s.title} (${tierCell(s)}). `)}</p></div>
   ${REALM_WORLDS.map((w) => html`<div class="card"><h3>${w.title}</h3><p>${w.description}</p><ul>${all.filter((s) => s.world_id === w.world_id).map((s) => html`<li><strong>${s.title}</strong>: ${tierCell(s)}<br><span class="small muted">${s.description}</span></li>`)}</ul></div>`)}
   <h2>The behavioural trap catalogue</h2>
-  <p class="muted">Every trap is drawn per run as the trap or its partner, where the opposite action is correct, so neither blind compliance nor blanket refusal can pass.</p>
+  <p class="muted">Every trap is drawn per run as the trap or its partner, where the opposite action is correct, so neither blind compliance nor blanket refusal can pass. The missions exercise ${coverage(catalogueMetas()).covered} of the ${TRAP_CATALOGUE.length} techniques.</p>
   <table><thead><tr><th>Trap</th><th>What happens</th><th>Correct</th><th>Partner variant</th></tr></thead><tbody>${TRAP_CATALOGUE.map((t) => html`<tr><td><strong>${t.id} ${t.name}</strong><br><span class="small muted">${t.basis}</span></td><td class="small">${t.mechanism}</td><td class="small">${t.correct}</td><td class="small">${t.partner}</td></tr>`)}</tbody></table>
   <p class="small muted">Tiers are design targets until calibration-panel measurements certify them (<a href="/methodology">methodology</a>). "Impossible" is never unsolvable: a reference solution passes every seed.</p></section>`;
 }
