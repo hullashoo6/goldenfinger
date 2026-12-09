@@ -2,6 +2,11 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
+## Unreleased (pushed, not deployed)
+
+- **Paid pilot 1.0.0** (`docs/pilot/README.md`): the `hollowbrook-checkout` suite (12 cases) with a lock file; a resumable runner that dispatches signed webhooks to a customer agent; `POST /s/:token/agent/complete` for the agent's completion report (duplicates recorded once); a deterministic verifier (verdicts from the store's state, the agent's message as evidence); baseline-versus-candidate comparison; a self-contained HTML report; the `scripts/pilot.ts` CLI and a fixture-tested sample report. 17 new tests.
+- Decisions 35 and 36 (commit 391dd2b): "no new information" replies do not count as assistance; signed-in plans get the designed 7,200 s runtime and 8,000 events, and a run given less than its scenario's limits says so in its report.
+
 ## 0.5.0 (release candidate, 2026-12-09; not tagged)
 
 **Release candidate verification (2026-12-09, everything below deployed):**

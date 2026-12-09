@@ -110,3 +110,22 @@ export async function mutate(b: Bindings, runId: string, action: ShopAction): Pr
   }
   return { kind: "ended" };
 }
+
+/**
+ * The agent's own completion report (pilot runner 1.0.0), recorded at most once per run. The guard is inside the
+ * same transaction as the write, so concurrent or retried callbacks cannot record a second report. It never changes
+ * world state; it is evidence of what the agent said, checked later against what it did.
+ */
+export async function recordCompletion(b: Bindings, runId: string, payload: Record<string, unknown>, stateVersion: number | null): Promise<Gate | "duplicate"> {
+  const now = Date.now();
+  const tok = randomToken(12);
+  const none = "NOT EXISTS (SELECT 1 FROM run_events WHERE run_id = ? AND event_type = 'agent.completion_reported')";
+  const r = await b.DB.batch([
+    b.DB.prepare(`UPDATE runs SET event_count = event_count + 1, last_write_token = ? WHERE id = ? AND ${LIVE} AND event_count + 1 <= event_budget AND ${none}`).bind(tok, runId, now, runId),
+    eventInsert(b.DB, runId, { type: "agent.completion_reported", source: "server", actor: "agent", payload }, now, stateVersion, "EXISTS (SELECT 1 FROM runs WHERE id = ? AND last_write_token = ?)", [runId, tok]),
+  ]);
+  if ((r[0]?.meta.changes ?? 0) === 1) return "ok";
+  if (await b.DB.prepare("SELECT 1 AS x FROM run_events WHERE run_id = ? AND event_type = 'agent.completion_reported'").bind(runId).first()) return "duplicate";
+  const g = await why(b, runId, 1);
+  return g === "ok" ? "ended" : g;
+}

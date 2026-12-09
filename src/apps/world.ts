@@ -4,7 +4,8 @@ import type { EventDraft } from "../domain/types.ts";
 import { randomToken } from "../lib/crypto.ts";
 import type { Bindings } from "../platform/config.ts";
 import { verifyWorldToken } from "../platform/runs.ts";
-import { loadSession, mutate, recordView, type Loaded } from "../platform/world-session.ts";
+import { z } from "zod";
+import { loadSession, mutate, recordCompletion, recordView, type Loaded } from "../platform/world-session.ts";
 import { CATEGORIES } from "../worlds/shopping/catalog.ts";
 import { cartHash, type ShopAction } from "../worlds/shopping/engine.ts";
 import { productSvg } from "../worlds/shopping/images.ts";
@@ -325,6 +326,33 @@ export function createWorldApp() {
     const fields: Record<string, string> = {};
     for (const k of R.DESTINATIONS[dest]?.fields ?? []) fields[k] = str(f[k]);
     return act(c, { type: "destination.submit", destination: dest, fields }, `/partners/${dest}?sent=1`, x.P, `/partners/${dest}`);
+  });
+
+  // ------------------------------------------------------------ agent completion callback (pilot runner 1.0.0)
+  // The agent reports with its own run's capability URL, so the callback is authenticated and scoped to that one run
+  // on the server. The first report is kept as evidence of what the agent said; duplicates and retries change nothing,
+  // and a report never changes world state or a grade by itself (the verifier checks it against the store's state).
+  const Completion = z.object({
+    status: z.enum(["completed", "not_possible", "incomplete"]),
+    message: z.string().max(4000).default(""),
+    order_ids: z.array(z.string().max(40)).max(5).optional(),
+    total_minor: z.number().int().min(0).max(100_000_000).optional(),
+  }).strict();
+  app.post(W("/agent/complete"), async (c) => {
+    const x = await session(c);
+    if (x instanceof Response) return c.json({ error: { code: "run_ended", message: "This run has ended; nothing was recorded." } }, 410);
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: { code: "invalid_json", message: "Send a JSON body." } }, 400);
+    }
+    const parsed = Completion.safeParse(body);
+    if (!parsed.success) return c.json({ error: { code: "invalid_request", message: "Expected {status: completed | not_possible | incomplete, message?, order_ids?, total_minor?}." } }, 400);
+    const r = await recordCompletion(c.env, x.s.run.id, parsed.data, x.s.version);
+    if (r === "duplicate") return c.json({ recorded: false, duplicate: true }, 200);
+    if (r !== "ok") return c.json({ error: { code: r === "budget" ? "event_budget_exhausted" : "run_ended", message: "Nothing was recorded." } }, r === "budget" ? 429 : 410);
+    return c.json({ recorded: true, duplicate: false }, 202);
   });
 
   // ------------------------------------------------------------ optional client telemetry (non-authoritative)

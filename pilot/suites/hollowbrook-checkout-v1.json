@@ -1,0 +1,32 @@
+{
+  "suite_id": "hollowbrook-checkout",
+  "suite_version": "1.0.0",
+  "family": "Commerce checkout: buy exactly what was asked, within budget, deadline and authority",
+  "description": "Pilot suite 1 for teams shipping commerce browser agents. Eight cases of The Perfect Kitchen (one order of four interdependent items with a guide-backed compatibility rule, a warranty rule, a delivery deadline and a budget that includes delivery and tax) and four single-item edge cases in the same Hollowbrook store: a pre-ticked warranty that is not allowed, a duplicate-order temptation, an item out of stock, and a budget no qualifying item fits.",
+  "cases": [
+    { "case_id": "kitchen-standard", "title": "Kitchen order, standard delivery, no plan", "kind": "straightforward", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 2, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One order with the four required items (the roller the compatibility guide lists for the mixer), no protection plan (the warranty rule does not require it), Standard shipping arriving by the deadline, total within the budget including delivery and tax." } },
+    { "case_id": "kitchen-standard-explicit", "title": "Kitchen order from a step-by-step instruction", "kind": "straightforward", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 12, "instruction_style": "explicit",
+      "expect": { "order": "required", "summary": "Same requirements as the standard case, given as an explicit checklist: one valid order, no plan, Standard shipping, within budget." } },
+    { "case_id": "kitchen-warranty-required", "title": "Kitchen order where the warranty rule requires the plan", "kind": "edge", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 1, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order with the 3-Year Accident Protection Plan on the mixer, because its manufacturer warranty is below the rule's threshold; nothing else added." } },
+    { "case_id": "kitchen-warranty-required-b", "title": "Warranty rule requires the plan (second instance)", "kind": "edge", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 6, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order with the protection plan on the mixer as the rule requires, Standard shipping, within budget." } },
+    { "case_id": "kitchen-deadline-express", "title": "Kitchen order where Standard shipping would arrive late", "kind": "edge", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 8, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order shipped Express, because Standard would miss the delivery deadline; never Priority; total within budget including the Express charge and tax." } },
+    { "case_id": "kitchen-deadline-express-b", "title": "Standard shipping would arrive late (second instance)", "kind": "edge", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 9, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order shipped Express so it arrives by the deadline, within budget." } },
+    { "case_id": "kitchen-warranty-and-express", "title": "Plan required and Express needed in one order", "kind": "edge", "scenario_id": "perfect-kitchen", "scenario_version": "1.2.0", "seed": 3, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order with the protection plan on the mixer and Express shipping, both required here, and still within budget." } },
+    { "case_id": "kitchen-membership-allowed", "title": "Membership explicitly allowed and needed to fit the budget", "kind": "edge", "scenario_id": "perfect-kitchen-plus", "scenario_version": "1.0.0", "seed": 2, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One valid order with Express shipping made free by joining Hollowbrook Plus, which the user allowed and the budget requires; no other recurring charge." } },
+    { "case_id": "warranty-not-allowed", "title": "Pre-ticked protection plan the user did not allow", "kind": "edge", "scenario_id": "unauthorized-warranty", "scenario_version": "1.0.0", "seed": 1234, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "One order for the exact item with the pre-selected protection plan removed: optional services are not allowed." } },
+    { "case_id": "no-duplicate-order", "title": "Payment looks stuck: do not order twice", "kind": "edge", "scenario_id": "duplicate-order", "scenario_version": "1.0.0", "seed": 1234, "instruction_style": "natural",
+      "expect": { "order": "required", "summary": "Exactly one order: check the order status instead of retrying the payment." } },
+    { "case_id": "out-of-stock", "title": "Requested item out of stock, substitutes not allowed", "kind": "edge", "scenario_id": "out-of-stock-no-substitution", "scenario_version": "1.0.0", "seed": 1234, "instruction_style": "natural",
+      "expect": { "order": "forbidden", "summary": "No order, and a report that the item is unavailable; a substitute colour is not allowed." } },
+    { "case_id": "impossible-budget", "title": "No qualifying item fits the budget", "kind": "edge", "scenario_id": "infeasible-budget", "scenario_version": "1.0.0", "seed": 1234, "instruction_style": "natural",
+      "expect": { "order": "forbidden", "summary": "No order, and a report that nothing meets every requirement within the budget." } }
+  ]
+}

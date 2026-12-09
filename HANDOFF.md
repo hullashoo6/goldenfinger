@@ -284,6 +284,11 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 
 ## 8. Open work (priority order)
 
+**Paid pilot 1.0.0 (session 6, 2026-12-09 pilot directive): built, tested locally, pushed, NOT deployed.** Everything is in [docs/pilot/README.md](docs/pilot/README.md) (demo, verdict rules, design-partner steps, operator checklist, time and cost log, clearing data, remaining work, limitations) and [docs/pilot/agent-contract.md](docs/pilot/agent-contract.md). `node scripts/pilot.ts demo` regenerates `docs/pilot/sample-report.html` (fixture-tested). Tests: `tests/integration/pilot.test.ts` (11) and `tests/unit/pilot-verify.test.ts` (6). Directive constraints still apply: no production deploy or writes, no spend, no messages, no billing or price in code. Next, in order:
+1. **Founder decision: deploy** (commit 391dd2b's decisions 35/36 plus the pilot's `POST /s/:token/agent/complete`), or a staging deployment, before any design partner can run.
+2. **First real agent** through the smoke test (README section 3 step 4) to validate timings, rate limits and the contract on Workers + D1.
+3. Then expand or adjust cases only from what a real agent's baseline shows.
+
 **Round 1 calibration (set up in session 5; see section 5, and the production record in section 6):**
 1. **Verify every Round 1 run against the production event trail** in workspace `ws_5ck1fys2end94fcn0sgd` before any result counts. Exclude infrastructure failures only with an audited reason. If the founder pastes Dots's report or SOP, check each row against production, and save the SOP verbatim to `docs/evidence/round1-operator-sop.md`, linked from here.
 2. **The four Estate expiries hit the free-plan runtime cap** (known issue 3): they cannot count as agent failures as things stand. Founder decision: exclude them with that reason, and/or re-run the Estate with the designed 7,200 s (needs a plan or cap change for that workspace).
