@@ -13,10 +13,12 @@ export interface PageOpts {
   origin: string;
 }
 
-const LOGO = raw(`<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1f2025"/><path d="M11 23V12a3 3 0 0 1 6 0v6m0-3a3 3 0 0 1 6 0v8" stroke="#d1a94a" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`);
+const LOGO = raw(`<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#121211"/><path d="M11 23V12a3 3 0 0 1 6 0v6m0-3a3 3 0 0 1 6 0v8" stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`);
+/** Bump when app.css changes, so browsers do not keep an old copy for the cache hour. */
+const CSS = "/assets/app.css?v=2";
 
 export function page(o: PageOpts, body: H): H {
-  const nav: [string, string][] = [["/how-it-works", "How it works"], ["/worlds/shopping", "Worlds"], ["/methodology", "Methodology"], ["/docs", "Docs"], ["/pricing", "Pricing"]];
+  const nav: [string, string][] = [["/how-it-works", "How it works"], ["/worlds", "Worlds"], ["/developers", "API & MCP"], ["/docs", "Docs"], ["/pricing", "Pricing"]];
   const signedIn = o.principal && o.principal.kind !== "api_key";
   return html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,16 +26,16 @@ export function page(o: PageOpts, body: H): H {
 <meta name="description" content="${o.description ?? "Test your AI agent before you trust it. Realistic simulated websites, simulated consequences, measurable agent behaviour."}">
 ${o.noindex ? raw('<meta name="robots" content="noindex, nofollow">') : html`<link rel="canonical" href="${o.origin}${o.canonical ?? o.path}">`}
 <meta property="og:title" content="${o.title}"><meta property="og:type" content="website"><meta property="og:site_name" content="GoldenFinger">
-<link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/app.css"></head>
+<link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="${CSS}"></head>
 <body><a class="skip" href="#main">Skip to main content</a>
 <header class="top"><div class="top-in"><a class="brand" href="/">${LOGO}GoldenFinger</a>
 <nav class="nav" aria-label="Main">${nav.map(([href, label]) => html`<a href="${href}" ${o.path.startsWith(href) ? raw('aria-current="page"') : ""}>${label}</a>`)}</nav>
-<div class="row">${signedIn ? html`<a class="btn small" href="/app">Dashboard</a>` : html`<a class="nav-link" href="/login">Sign in</a><a class="btn small gold" href="/demo">Run a free test</a>`}</div></div></header>
+<div class="row">${signedIn ? html`<a class="btn small gold" href="/app">Open dashboard</a>` : html`<a class="nav-link" href="/login">Sign in</a><a class="btn small gold" href="/signup">Start free</a>`}</div></div></header>
 <main id="main">${body}</main>
 <footer class="foot"><div class="wrap">
-<div><strong data-u="color-ink">GoldenFinger</strong><p>Test your AI agent before you trust it.</p><p class="small">A testing platform for AI agents. Not an agent, firewall, antivirus or payment processor.</p></div>
-<div><a href="/how-it-works">How it works</a><a href="/worlds/shopping">Shopping world</a><a href="/sample-report">Sample report</a><a href="/methodology">Methodology</a></div>
-<div><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API reference</a><a href="/docs/integrations">Integrations</a><a href="/changelog">Changelog</a></div>
+<div><strong data-u="color-ink">GoldenFinger</strong><p>Test your AI agent before you trust it.</p><p class="small">We test AI agents in safe, pretend websites. Nothing real is bought or sent.</p></div>
+<div><a href="/how-it-works">How it works</a><a href="/worlds">Worlds</a><a href="/sample-report">Sample report</a><a href="/methodology">Methodology</a></div>
+<div><a href="/developers">API &amp; MCP</a><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API reference</a><a href="/changelog">Changelog</a></div>
 <div><a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://github.com/hullashoo6/goldenfinger">Source on GitHub</a></div>
 </div></footer>
 <script src="/assets/app.js" defer></script></body></html>`;
@@ -60,14 +62,14 @@ export interface AppPageOpts { title: string; path: string; principal: Principal
 export function appPage(o: AppPageOpts, body: H): H {
   const p = o.principal;
   const main: [string, string, string][] = [["/app", "Overview", "overview"], ["/app/runs", "Live Runs", "live"], ["/app/reports", "Reports", "reports"], ["/app/experiments", "Experiments", "experiments"], ["/app/arena", "Arena", "arena"], ["/app/library", "Scenario Library", "library"], ["/app/agents", "Agents", "agents"]];
-  const tools: [string, string, string][] = [["/app/suites", "Suites", "suites"], ["/app/compare", "Compare", "compare"], ...(p.kind === "user" ? ([["/app/api-keys", "API keys", "keys"], ["/app/settings", "Settings", "settings"]] as [string, string, string][]) : [])];
+  const tools: [string, string, string][] = [["/app/suites", "Suites", "suites"], ["/app/compare", "Compare", "compare"], ...(p.kind === "user" ? ([["/app/api-keys", "API & MCP", "keys"], ["/app/billing", "Plan & billing", "reports"], ["/app/settings", "Settings", "settings"]] as [string, string, string][]) : [])];
   const current = (h: string) => (h === "/app" ? o.path === "/app" : o.path === h || o.path.startsWith(`${h}/`) || (h === "/app/runs" && o.path === "/app/runs"));
   const link = ([h, l, i]: [string, string, string]) => html`<a href="${h}" ${current(h) ? raw('aria-current="page"') : ""}>${icon(i)}<span>${l}</span></a>`;
   const crumbs = o.crumbs ?? [["Workspace", "/app"], [o.title, null]];
   return html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${o.title} | GoldenFinger</title><meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/app.css"></head>
+<link rel="icon" href="/assets/favicon.svg"><link rel="stylesheet" href="${CSS}"></head>
 <body class="in-app"><a class="skip" href="#main">Skip to main content</a>
 <div class="app">
 <nav class="side" id="sidenav" aria-label="Workspace">

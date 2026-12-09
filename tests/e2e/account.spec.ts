@@ -48,7 +48,7 @@ test("authenticated user: create run with labels, shop, rerun, compare, export, 
   await expect(page.getByText(/not statistically significant/)).toBeVisible();
   await expect(page.getByText(/e2e-agent 1\.0\.0: 2/)).toBeVisible();
 
-  await page.getByRole("link", { name: "API keys" }).click();
+  await page.getByRole("link", { name: "API & MCP" }).click();
   await page.getByLabel("Key name").fill("ci");
   await page.getByRole("button", { name: "Create key" }).click();
   await expect(page.locator("#newkey")).toContainText("gf_live_");

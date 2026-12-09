@@ -43,6 +43,36 @@ export async function signup(db: Db, emailRaw: string, password: string): Promis
   return { user_id: userId, token: await createSession(db, userId) };
 }
 
+/** Password hash stored for accounts created through Google: no password can ever match it. */
+export const OAUTH_ONLY_HASH = "oauth$google";
+
+/**
+ * Sign in with a provider-verified email (Google). An existing account with the same email signs in (Google has
+ * verified the address); otherwise a new account and personal workspace are created with no usable password.
+ */
+export async function oauthSignIn(db: Db, emailRaw: string): Promise<{ token: string; created: boolean }> {
+  const email = emailRaw.trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new AppError(400, "invalid_email", "Google did not give us a usable email address.");
+  const existing = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+  if (existing) return { token: await createSession(db, existing.id), created: false };
+  const now = Date.now();
+  const userId = randomId("usr");
+  const wsId = randomId("ws");
+  try {
+    await db.batch([
+      db.prepare("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)").bind(userId, email, OAUTH_ONLY_HASH, now),
+      db.prepare("INSERT INTO workspaces (id, name, kind, plan, anon_token_hash, created_at, last_seen_at) VALUES (?, ?, 'user', 'free', NULL, ?, ?)").bind(wsId, "Personal workspace", now, now),
+      db.prepare("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?, ?, 'owner')").bind(wsId, userId),
+    ]);
+  } catch {
+    // Created concurrently by another request: sign in to that account instead.
+    const again = await db.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>();
+    if (!again) throw new AppError(500, "internal_error", "Could not create the account. Please try again.");
+    return { token: await createSession(db, again.id), created: false };
+  }
+  return { token: await createSession(db, userId), created: true };
+}
+
 const DUMMY_HASH = "pbkdf2_sha256$100000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 export async function login(db: Db, emailRaw: string, password: string): Promise<string | null> {

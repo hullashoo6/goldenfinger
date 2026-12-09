@@ -1,6 +1,6 @@
 {
   "name": "goldenfinger",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "GoldenFinger: test your AI agent before you trust it. Simulated websites, simulated consequences, measurable agent behaviour.",
   "type": "module",

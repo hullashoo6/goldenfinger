@@ -5,8 +5,11 @@ import { html, raw } from "hono/html";
 import { ZodError } from "zod";
 import { publicScenario } from "../engine/scenario.ts";
 import {
-  anonPrincipal, apiKeyPrincipal, ANON_TTL_MS, createApiKey, deleteAccount, listApiKeys, login, logout, revokeApiKey, sessionPrincipal, signup, SESSION_TTL_MS, type Principal,
+  anonPrincipal, apiKeyPrincipal, ANON_TTL_MS, createApiKey, deleteAccount, listApiKeys, login, logout, oauthSignIn, revokeApiKey, sessionPrincipal, signup, SESSION_TTL_MS, type Principal,
 } from "../platform/auth.ts";
+import { googleEnabled, googleIdentity, googleStart } from "../platform/google.ts";
+import { applyWebhook, billingEnabled, billingView, buyableOffers, createCheckout, portalLink, verifyWebhook } from "../platform/billing.ts";
+import { billingPage } from "./pages/billing-view.ts";
 import { compareRuns, pairedTimeline } from "../platform/compare.ts";
 import { AppError, DEFAULT_DEMO_RUNS_PER_HOUR, isSecure, notFound, type Bindings } from "../platform/config.ts";
 import { plan, rateLimit, usage } from "../platform/entitlements.ts";
@@ -23,7 +26,11 @@ import { createSuite, getSuite, listSuites, startSlot } from "../platform/suites
 import { addParticipant, arenaCsv, createArena, excludeRun, getArena, listArenas, startArenaSlot } from "../platform/arena.ts";
 import { DOCS } from "../generated/docs.ts";
 import { APP_CSS, APP_JS, GF_FAVICON } from "./assets.ts";
+import { THEME_CSS } from "./theme.ts";
+import { FONT_DISPLAY_WOFF2, FONT_SANS_WOFF2 } from "../generated/fonts.ts";
 import { openapi } from "./openapi.ts";
+import { handleMcp } from "./mcp.ts";
+import { developersPage } from "./pages/developers.ts";
 import * as D from "./pages/dashboard.ts";
 import * as M from "./pages/marketing.ts";
 import { reportWithSummary } from "./pages/report-view.ts";
@@ -55,7 +62,7 @@ const HEADERS: Record<string, string> = {
   "Cross-Origin-Opener-Policy": "same-origin", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 };
 
-const PUBLIC_PATHS = ["/", "/how-it-works", "/worlds", "/worlds/shopping", "/demo", "/sample-report", "/methodology", "/docs", "/docs/quickstart", "/docs/api", "/docs/integrations", "/pricing", "/security", "/privacy", "/terms", "/changelog"];
+const PUBLIC_PATHS = ["/", "/how-it-works", "/worlds", "/worlds/shopping", "/demo", "/sample-report", "/methodology", "/docs", "/docs/quickstart", "/docs/api", "/docs/integrations", "/developers", "/pricing", "/security", "/privacy", "/terms", "/changelog"];
 
 export function createControlApp() {
   const app = new Hono<Env>();
@@ -150,7 +157,18 @@ export function createControlApp() {
   };
 
   // ------------------------------------------------------------ assets, SEO
-  app.get("/assets/app.css", (c) => c.body(APP_CSS, 200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
+  const fontBytes = new Map<string, Uint8Array>();
+  app.get("/assets/fonts/:name{(display|sans)\\.woff2}", (c) => {
+    const name = c.req.param("name");
+    let bytes = fontBytes.get(name);
+    if (!bytes) {
+      const b64 = name === "display.woff2" ? FONT_DISPLAY_WOFF2 : FONT_SANS_WOFF2;
+      bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      fontBytes.set(name, bytes);
+    }
+    return c.body(bytes as unknown as ArrayBuffer, 200, { "Content-Type": "font/woff2", "Cache-Control": "public, max-age=31536000, immutable" });
+  });
+  app.get("/assets/app.css", (c) => c.body(APP_CSS + THEME_CSS, 200, { "Content-Type": "text/css; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
   app.get("/assets/app.js", (c) => c.body(APP_JS, 200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600" }));
   app.get("/assets/favicon.svg", (c) => c.body(GF_FAVICON, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" }));
   app.get("/robots.txt", (c) => c.text(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api\nDisallow: /login\nDisallow: /signup\nSitemap: ${c.env.CONTROL_ORIGIN}/sitemap.xml\n`));
@@ -166,7 +184,8 @@ export function createControlApp() {
   app.get("/worlds", (c) => c.html(shell(c, "Worlds", M.worlds())));
   app.get("/worlds/shopping", (c) => c.html(shell(c, "Shopping world", M.shoppingWorld())));
   app.get("/methodology", (c) => c.html(shell(c, "Methodology", M.methodology())));
-  app.get("/pricing", (c) => c.html(shell(c, "Pricing", M.pricing())));
+  app.get("/developers", (c) => c.html(shell(c, "API and MCP", developersPage(c.env.CONTROL_ORIGIN, Boolean(c.get("principal") && c.get("principal")?.kind === "user")))));
+  app.get("/pricing", (c) => c.html(shell(c, "Pricing", M.pricing({ buyable: buyableOffers(c.env).map((o) => o.id), signedIn: c.get("principal")?.kind === "user" }))));
   app.get("/security", (c) => c.html(shell(c, "Security", M.security())));
   app.get("/privacy", (c) => c.html(shell(c, "Privacy", M.legal("privacy"))));
   app.get("/terms", (c) => c.html(shell(c, "Terms", M.legal("terms"))));
@@ -208,17 +227,41 @@ export function createControlApp() {
     }
   });
 
-  app.get("/login", (c) => c.html(shell(c, "Sign in", D.authPage("login", c.req.query("e") ? "Incorrect email or password." : null), true)));
-  app.get("/signup", (c) => c.html(shell(c, "Create account", D.authPage("signup", null), true)));
+  /** The only page sign-in may return to besides the dashboard: billing, after choosing a plan. */
+  const nextOf = (v: string | undefined) => (v === "billing" ? "/app/billing" : null);
+  const LOGIN_ERRORS: Record<string, string> = { "1": "Incorrect email or password.", google: "Google sign-in did not finish. Please try again.", google_off: "Google sign-in is not switched on yet. Use your email instead." };
+  app.get("/login", (c) => c.html(shell(c, "Sign in", D.authPage("login", LOGIN_ERRORS[c.req.query("e") ?? ""] ?? null, googleEnabled(c.env), nextOf(c.req.query("next"))), true)));
+  app.get("/signup", (c) => c.html(shell(c, "Create account", D.authPage("signup", null, googleEnabled(c.env), nextOf(c.req.query("next"))), true)));
+  // Sign in with Google: state and PKCE verifier live in a short httpOnly cookie scoped to /auth/google.
+  app.get("/auth/google", async (c) => {
+    if (!googleEnabled(c.env)) return c.redirect("/login?e=google_off", 303);
+    if (!(await rateLimit(c.env.DB, `login:${ip(c)}`, 20, 600))) throw new AppError(429, "rate_limited", "Too many sign-in attempts. Wait a few minutes.");
+    const s = await googleStart(c.env);
+    setCookie(c, "gf_oauth", `${s.state}.${s.verifier}`, { ...cookieOpts(c, 10 * 60 * 1000), path: "/auth/google" });
+    return c.redirect(s.url, 302);
+  });
+  app.get("/auth/google/callback", async (c) => {
+    const cookie = getCookie(c, "gf_oauth") ?? "";
+    deleteCookie(c, "gf_oauth", { path: "/auth/google" });
+    const [state, verifier] = cookie.split(".");
+    const code = c.req.query("code");
+    if (!googleEnabled(c.env) || !state || !verifier || !code || c.req.query("state") !== state) return c.redirect("/login?e=google", 303);
+    const who = await googleIdentity(c.env, code, verifier).catch(() => null);
+    if (!who) return c.redirect("/login?e=google", 303);
+    const { token } = await oauthSignIn(c.env.DB, who.email);
+    setCookie(c, "gf_session", token, cookieOpts(c, SESSION_TTL_MS));
+    deleteCookie(c, "gf_anon", { path: "/" });
+    return c.redirect("/app", 303);
+  });
   app.post("/login", async (c) => {
     if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
     if (!(await rateLimit(c.env.DB, `login:${ip(c)}`, 20, 600))) throw new AppError(429, "rate_limited", "Too many sign-in attempts. Wait a few minutes.");
     const f = await form(c);
     const token = await login(c.env.DB, f.email ?? "", f.password ?? "");
-    if (!token) return c.redirect("/login?e=1", 303);
+    if (!token) return c.redirect(`/login?e=1${f.next === "/app/billing" ? "&next=billing" : ""}`, 303);
     setCookie(c, "gf_session", token, cookieOpts(c, SESSION_TTL_MS));
     deleteCookie(c, "gf_anon", { path: "/" });
-    return c.redirect("/app", 303);
+    return c.redirect(f.next === "/app/billing" ? "/app/billing" : "/app", 303);
   });
   app.post("/signup", async (c) => {
     if (!sameOrigin(c)) throw new AppError(403, "cross_origin", "This form must be submitted from GoldenFinger itself.");
@@ -228,9 +271,9 @@ export function createControlApp() {
       const { token } = await signup(c.env.DB, f.email ?? "", f.password ?? "");
       setCookie(c, "gf_session", token, cookieOpts(c, SESSION_TTL_MS));
       deleteCookie(c, "gf_anon", { path: "/" });
-      return c.redirect("/app", 303);
+      return c.redirect(f.next === "/app/billing" ? "/app/billing" : "/app", 303);
     } catch (e) {
-      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create account", D.authPage("signup", e.message), true), e.status as 400);
+      if (e instanceof AppError && e.status < 500) return c.html(shell(c, "Create account", D.authPage("signup", e.message, googleEnabled(c.env), nextOf(f.next === "/app/billing" ? "billing" : undefined)), true), e.status as 400);
       throw e;
     }
   });
@@ -632,14 +675,14 @@ export function createControlApp() {
   app.get("/app/api-keys", async (c) => {
     const p = requireUser(c);
     if (p.kind !== "user") return c.redirect("/signup", 303);
-    return c.html(shell(c, "API keys", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), null), true));
+    return c.html(shell(c, "API & MCP", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), null, c.env.CONTROL_ORIGIN), true));
   });
   app.post("/app/api-keys", async (c) => {
     const p = requireUser(c);
     if (p.kind !== "user") throw new AppError(403, "account_required", "Create an account to use API keys.");
     const f = await guardedForm(c, p);
     const k = await createApiKey(c.env.DB, p.workspace_id, f.name ?? "");
-    return c.html(shell(c, "API keys", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), k.secret), true));
+    return c.html(shell(c, "API & MCP", D.apiKeysPage(p, await listApiKeys(c.env.DB, p.workspace_id), k.secret, c.env.CONTROL_ORIGIN), true));
   });
   app.post("/app/api-keys/:keyId/revoke", async (c) => {
     const p = requireUser(c);
@@ -647,6 +690,36 @@ export function createControlApp() {
     if (!(await revokeApiKey(c.env.DB, p.workspace_id, c.req.param("keyId")))) throw notFound("API key");
     return c.redirect("/app/api-keys", 303);
   });
+  // ------------------------------------------------------------ plan and billing (Dodo Payments)
+  app.get("/app/billing", async (c) => {
+    const p = requireUser(c);
+    if (p.kind !== "user") return c.redirect("/signup?next=billing", 303);
+    return c.html(shell(c, "Plan & billing", billingPage(p, await billingView(c.env.DB, p), buyableOffers(c.env), { enabled: billingEnabled(c.env), done: c.req.query("done") === "1" }), true));
+  });
+  // GET, not a form post: the pages' CSP (form-action 'self') would block a form redirecting to the payment host.
+  app.get("/app/billing/checkout/:offer", async (c) => {
+    const p = c.get("principal");
+    if (!p || p.kind !== "user") return c.redirect("/signup?next=billing", 303);
+    return c.redirect(await createCheckout(c.env, p, c.req.param("offer")), 303);
+  });
+  app.get("/app/billing/portal", async (c) => {
+    const p = requireUser(c);
+    return c.redirect(await portalLink(c.env, c.env.DB, p), 303);
+  });
+  app.post("/webhooks/dodo", async (c) => {
+    if (!billingEnabled(c.env)) return c.json({ error: "payments are not configured" }, 404);
+    const body = await c.req.text();
+    const ok = await verifyWebhook(c.env.DODO_WEBHOOK_SECRET as string, { id: c.req.header("webhook-id"), timestamp: c.req.header("webhook-timestamp"), signature: c.req.header("webhook-signature") }, body);
+    if (!ok) return c.json({ error: "invalid signature" }, 401);
+    let event: { type?: string; data?: unknown };
+    try {
+      event = JSON.parse(body) as { type?: string; data?: unknown };
+    } catch {
+      return c.json({ error: "invalid JSON" }, 400);
+    }
+    return c.json({ result: await applyWebhook(c.env, c.env.DB, c.req.header("webhook-id") as string, event) });
+  });
+
   app.get("/app/settings", async (c) => {
     const p = requireUser(c);
     if (p.kind !== "user") return c.redirect("/signup", 303);
@@ -801,5 +874,36 @@ export function createControlApp() {
 
   app.get("/api/v1/openapi.json", (c) => c.json(openapi(c.env.CONTROL_ORIGIN)));
   app.route("/api/v1", api);
+
+  // ------------------------------------------------------------ remote MCP server (same API keys as the REST API)
+  const MCP_CORS: Record<string, string> = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
+  app.options("/mcp", (c) => c.body(null, 204, MCP_CORS));
+  app.on(["GET", "DELETE"], "/mcp", (c) => c.json({ error: "This MCP server answers POST only (Streamable HTTP, JSON responses)." }, 405, { ...MCP_CORS, Allow: "POST, OPTIONS" }));
+  app.post("/mcp", async (c) => {
+    const auth = c.req.header("Authorization") ?? "";
+    const m = /^Bearer\s+(\S+)$/.exec(auth);
+    const p = m ? await apiKeyPrincipal(c.env.DB, m[1] as string) : null;
+    if (!p) return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Add your GoldenFinger API key: Authorization: Bearer gf_live_..." } }, 401, { ...MCP_CORS, "WWW-Authenticate": 'Bearer realm="goldenfinger"' });
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, 400, MCP_CORS);
+    }
+    const call = async (method: "GET" | "POST", path: string, b?: unknown) => {
+      const req = new Request(`${c.env.CONTROL_ORIGIN || "http://local"}/api/v1${path}`, { method, headers: { Authorization: auth, ...(b !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(b !== undefined ? { body: JSON.stringify(b) } : {}) });
+      let ctx: Parameters<typeof app.fetch>[2];
+      try { ctx = c.executionCtx; } catch { ctx = undefined; }
+      const res = await app.fetch(req, c.env, ctx);
+      return { status: res.status, json: await res.json().catch(() => null) };
+    };
+    try {
+      const out = await handleMcp(body, call);
+      return out === null ? c.body(null, 202, MCP_CORS) : c.json(out, 200, MCP_CORS);
+    } catch (e) {
+      console.error("mcp error", (e as Error).message);
+      return c.json({ jsonrpc: "2.0", id: (body as { id?: unknown })?.id ?? null, error: { code: -32603, message: "Internal error. Nothing was changed by the failed step; please retry." } }, 500, MCP_CORS);
+    }
+  });
   return app;
 }

@@ -1,4 +1,5 @@
 import { html, raw } from "hono/html";
+import { connectGuide } from "./developers.ts";
 import type { Report, RunEvent } from "../../domain/types.ts";
 import { publicScenario } from "../../engine/scenario.ts";
 import type { TimelineAction } from "../../engine/timeline.ts";
@@ -438,10 +439,11 @@ export function timelinePage(p: Principal, t: TimelineView): H {
   ${div === null ? html`<p class="notice ok">The two runs took the same consequential actions in the same order.</p>` : ""}`;
 }
 
-export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null): H {
-  return html`<section class="wrap narrow">${appNav("/app/api-keys", p)}<h1>API keys</h1>
+export function apiKeysPage(p: Principal, keys: { id: string; name: string; prefix: string; scopes: string; created_at: number; last_used_at: number | null; revoked_at: number | null }[], secret: string | null, origin = ""): H {
+  return html`<section class="wrap">${appNav("/app/api-keys", p)}<h1>API &amp; MCP</h1><p class="muted">One key works for both the API and MCP.</p>
   ${secret ? html`<div class="notice ok" role="status"><p><strong>Copy your new key now.</strong> It will not be shown again; we store only a hash.</p><div class="copy"><pre id="newkey">${secret}</pre><button class="btn small" type="button" data-copy="newkey">Copy</button></div></div>` : ""}
-  <form method="post" action="/app/api-keys" class="stack card">${csrfField(p)}<label for="name">Key name</label><input id="name" name="name" maxlength="60" placeholder="CI pipeline" required><button class="btn gold" type="submit">Create key</button></form>
+  <form method="post" action="/app/api-keys" class="stack card" data-u="max-width-460px">${csrfField(p)}<label for="name">Key name</label><input id="name" name="name" maxlength="60" placeholder="My laptop" required><button class="btn gold" type="submit">Create key</button></form>
+  <h2>Connect</h2>${connectGuide(origin, secret)}
   <h2>Your keys</h2>${keys.length ? html`<table><thead><tr><th>Name</th><th>Prefix</th><th>Scopes</th><th>Last used</th><th></th></tr></thead><tbody>${keys.map((k) => html`<tr><td>${k.name}</td><td class="mono">${k.prefix}...</td><td class="small">${k.scopes}</td><td class="small">${k.revoked_at ? "revoked" : when(k.last_used_at) || "never"}</td><td>${k.revoked_at ? "" : html`<form method="post" action="/app/api-keys/${k.id}/revoke">${csrfField(p)}<button class="btn small danger" type="submit">Revoke</button></form>`}</td></tr>`)}</tbody></table>` : html`<p class="muted">No keys yet.</p>`}
   <p class="small muted">Use keys as <code>Authorization: Bearer gf_live_...</code>. See the <a href="/docs/api">API reference</a>.</p></section>`;
 }
@@ -455,13 +457,17 @@ export function settingsPage(p: Principal, u: Usage, error: string | null): H {
   <form method="post" action="/app/settings/delete" class="stack card">${csrfField(p)}<label for="confirm">Type your email to confirm</label><input id="confirm" name="confirm" autocomplete="off" required><button class="btn danger" type="submit">Delete my account</button></form></section>`;
 }
 
-export function authPage(kind: "login" | "signup", error: string | null): H {
+const GOOGLE_G = raw(`<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg>`);
+
+export function authPage(kind: "login" | "signup", error: string | null, google = false, next: string | null = null): H {
   const isLogin = kind === "login";
-  return html`<section class="wrap narrow" data-u="max-width-460px"><h1>${isLogin ? "Sign in" : "Create a free account"}</h1>
+  return html`<section class="wrap"><div class="card authbox"><h1>${isLogin ? "Welcome back" : "Create a free account"}</h1>
+  <p class="sub">${isLogin ? "Sign in to see your tests and reports." : "Free to start. No card needed."}</p>
   ${error ? html`<p class="notice err" role="alert">${error}</p>` : ""}
-  <form method="post" action="/${kind}" class="stack card"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
+  ${google ? html`<a class="btn google" href="/auth/google">${GOOGLE_G}Continue with Google</a><div class="or">or use your email</div>` : ""}
+  <form method="post" action="/${kind}" class="stack">${next ? html`<input type="hidden" name="next" value="${next}">` : ""}<label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required>
   <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" minlength="${isLogin ? 1 : 10}" required>
-  ${isLogin ? "" : html`<p class="small muted">At least 10 characters. No email verification is sent during the beta, and password reset is not yet self-service.</p>`}
+  ${isLogin ? "" : html`<p class="small muted">At least 10 characters.</p>`}
   <button class="btn gold" type="submit">${isLogin ? "Sign in" : "Create account"}</button></form>
-  <p class="muted">${isLogin ? html`New here? <a href="/signup">Create an account</a> or <a href="/demo">try the anonymous demo</a>.` : html`Already have an account? <a href="/login">Sign in</a>.`}</p></section>`;
+  <p class="small muted center" data-u="margin-top-20px">${isLogin ? html`New here? <a href="/signup${next ? "?next=billing" : ""}">Create an account</a> or <a href="/demo">try it without an account</a>.` : html`Already have an account? <a href="/login${next ? "?next=billing" : ""}">Sign in</a>.`}</p></div></section>`;
 }

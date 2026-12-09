@@ -2,6 +2,14 @@
 
 All notable changes to GoldenFinger. Versions of the world, scenarios, evaluator and scoring policy are recorded in every report.
 
+## 0.7.0 (2026-12-09)
+
+- **New look:** white theme, self-hosted fonts (Fraunces for headings, Inter for text; both SIL Open Font License), simpler words on the home, sign-in and pricing pages, and a cleaner mobile header.
+- **Sign in with Google** (OAuth code flow with PKCE and a state cookie). Off until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; see `docs/deployment/payments-and-sign-in.md`.
+- **MCP server** at `/mcp` (JSON-RPC over Streamable HTTP, API-key auth): `list_tests`, `start_test`, `check_test`, `finish_test`, `get_report`, `list_my_tests`. Every tool calls REST API v1 with the caller's key.
+- **API & MCP page** (`/developers`, and in the app) with copy-ready setup for Claude Code, other MCP apps and cURL.
+- **Payments with Dodo Payments:** Developer ($29 a month), Team ($199 a month) and the checkout QA pilot ($2,000 one time); hosted checkout, customer portal, signed webhooks recorded once (migration 0013). Off until the Dodo settings are set.
+
 ## 0.6.0 (2026-12-09, deployed; tag v0.6.0 on d622429)
 
 Verification: 670 unit and integration tests (57 files), typecheck and policy checks pass; deploy smoke and smoke-v2 pass on production; a live check of the pilot completion endpoint on production (synthetic account, run deleted afterwards) gave 400 for a malformed body, 202 for the first completion, 200 "duplicate" for the second, 410 after the run ended, and exactly one completion event. Commit d622429's subject wrongly repeats the pilot commit's; it contains The Night Shift 1.1.0.
