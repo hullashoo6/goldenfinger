@@ -5,8 +5,9 @@ including delivery and tax, delivery deadline, warranty and services authority, 
 when the order is impossible), **12 fixed cases**, an evidence-backed report, and **one rerun after fixes** with a
 baseline-versus-candidate comparison.
 
-Status (2026-12-09): built and tested **locally only, against the scripted fixture agent**. Not deployed. No
-outside agent has been run through it yet. The sample report is labelled "Fixture-tested" for that reason.
+Status (2026-12-09): built and tested locally against the scripted fixture agent, and **deployed in 0.6.0**. The
+completion endpoint was checked live on production (malformed body 400, first completion 202, duplicate 200,
+after the run ended 410, one completion event). No outside agent has been run through it yet. The sample report is labelled "Fixture-tested" for that reason.
 
 | Piece | Where |
 |---|---|
@@ -58,9 +59,9 @@ scenario version. Otherwise it is listed as **not comparable**, with the reason.
 
 ## 3. Connect one design partner (exact steps)
 
-Prerequisite (founder decision, not done): the completion endpoint and plan limits exist only in the repository.
-Production needs a deploy of the current main, or the pilot runs against a staging deployment. Until then, a
-partner can only be run against a local server that their agent can reach.
+Production (`https://goldenfinger-control.hullasho7.workers.dev`) has the completion endpoint since 0.6.0. The
+smoke test (step 4) also confirms that production generates the same environments as the lock: a mismatch shows
+as "unverified", and then the lock must be regenerated from production's runs before the baseline.
 
 1. **Account.** Create a GoldenFinger workspace for the pilot (one per partner) and an API key (Settings → API keys).
    Keep the key on the operator's machine in `$env:GF_API_KEY`. Never put it in a report or a chat.
@@ -120,7 +121,6 @@ person, card or address is ever used.
 
 ## 7. Before onboarding outside customers (remaining work)
 
-- **Deploy decision.** The completion endpoint and plan limits (decisions 35 and 36) are pushed but not deployed.
 - **Per-partner secret storage.** The secret lives in the operator's environment variable. There is no server-side
   storage or rotation of webhook secrets yet.
 - **Capability URLs.** `start_url` and `complete_url` are bearer capabilities for the run's lifetime. A partner

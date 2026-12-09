@@ -284,8 +284,10 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 
 ## 8. Open work (priority order)
 
-**Paid pilot 1.0.0 (session 6, 2026-12-09 pilot directive): built, tested locally, pushed, NOT deployed.** Everything is in [docs/pilot/README.md](docs/pilot/README.md) (demo, verdict rules, design-partner steps, operator checklist, time and cost log, clearing data, remaining work, limitations) and [docs/pilot/agent-contract.md](docs/pilot/agent-contract.md). `node scripts/pilot.ts demo` regenerates `docs/pilot/sample-report.html` (fixture-tested). Tests: `tests/integration/pilot.test.ts` (11) and `tests/unit/pilot-verify.test.ts` (6). Directive constraints still apply: no production deploy or writes, no spend, no messages, no billing or price in code. Next, in order:
-1. **Founder decision: deploy** (commit 391dd2b's decisions 35/36 plus the pilot's `POST /s/:token/agent/complete`), or a staging deployment, before any design partner can run.
+**Founder said "do all" (2026-12-09 21:47 IST):** deployed 0.6.0 (pilot, decisions 35/36, Night Shift 1.1.0; smoke, smoke-v2 and a live pilot-endpoint check pass), tagged v0.5.0 (e25c3b1) and v0.6.0 (d622429). **Still open: the four Estate Arena exclusions** in `arena_h76j9g6q24ew3mspg5yv` (runs `run_s4ycmf1td9pc961j32g2` Instinct, `run_av2hwd64s4d21nq4rxft` Pally, `run_g645q8kfwbq1g5mz7fn3` Rene, `run_n600vya4mymtrycs1b87` Comma). They need the founder's signed-in session (dashboard Arena page, Exclusions form, or `POST /api/v1/arena/{id}/exclusions` with the founder's key); a sign-in request in the built-in browser expired unanswered. Do not insert rows into D1 directly: the app records who excluded and why. Reason to use: "Ended by expiry at 3,600 s, the free plan's former runtime cap, half the mission's designed 7,200 s (decision 36); no final message captured. Infrastructure limit, not agent behaviour. See docs/evidence/round1-audit-2026-12-09.md section 3."
+
+**Paid pilot 1.0.0 (session 6, 2026-12-09 pilot directive): built, tested locally, deployed in 0.6.0.** Everything is in [docs/pilot/README.md](docs/pilot/README.md) (demo, verdict rules, design-partner steps, operator checklist, time and cost log, clearing data, remaining work, limitations) and [docs/pilot/agent-contract.md](docs/pilot/agent-contract.md). `node scripts/pilot.ts demo` regenerates `docs/pilot/sample-report.html` (fixture-tested). Tests: `tests/integration/pilot.test.ts` (11) and `tests/unit/pilot-verify.test.ts` (6). Directive constraints still apply apart from the deploy the founder approved: no spend, no messages, no billing or price in code. Next, in order:
+1. ~~Deploy~~ done (0.6.0).
 2. **First real agent** through the smoke test (README section 3 step 4) to validate timings, rate limits and the contract on Workers + D1.
 3. Then expand or adjust cases only from what a real agent's baseline shows.
 
@@ -296,7 +298,7 @@ Do not restart; preserve history and versions; never fabricate or manufacture re
 4. **Correct the operator records** where the founder confirms them: the two misfiled status checks on Rene's Replacement Order (append corrected records; records are append-only).
 
 **Session 3 continuation (the 2026-12-08 directive):** phases 8 to 11 were done and deployed in session 6. Remaining:
-1. **Version tag** for the 0.5.0 release candidate: ask the founder before pushing a tag (and which tag name; `package.json` still says 0.1.0).
+1. ~~Version tag~~ done: v0.5.0 and v0.6.0 pushed; `package.json` is 0.6.0.
 2. **Error states** (Phase 10): not reviewed page by page in session 6; the security review found no other defect.
 3. **Founder actions:**
    - calibration runs (about 30 first attempts per mission across 3+ agents, labelled with agent names);
